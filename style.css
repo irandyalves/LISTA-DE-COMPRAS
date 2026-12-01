@@ -13508,3 +13508,110 @@ body.tema-escuro .btn-slider-fonte-extremo {
 
 
 
+
+
+/* ===== Montar Lista: título "X produtos em Montar Lista" removido ===== */
+#view-despensa .despensa-catalogo-resumo-txt { display: none !important; }
+#view-despensa .despensa-barra-catalogo-topo { justify-content: flex-end !important; }
+
+/* ===== Montar Lista: número de quantidade (grande, bold) que abre o slider ===== */
+#view-despensa .item-card .contador-qtde .qtde-num-slider {
+  min-width: 30px !important;
+  height: 26px !important;
+  padding: 0 5px !important;
+  margin: 0 4px 0 0 !important;
+  border: 1px solid transparent !important;
+  border-radius: 7px !important;
+  background: rgba(59, 130, 246, 0.08) !important;
+  color: #1E293B !important;
+  font-size: 1.05rem !important;
+  font-weight: 800 !important;
+  line-height: 1 !important;
+  font-variant-numeric: tabular-nums;
+  cursor: ew-resize !important;
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  transition: background 0.15s, border-color 0.15s, transform 0.1s;
+}
+#view-despensa .item-card .contador-qtde .qtde-num-slider:hover { border-color: rgba(59, 130, 246, 0.45) !important; }
+#view-despensa .item-card .contador-qtde .qtde-num-slider.ativo,
+#view-despensa .item-card .contador-qtde .qtde-num-slider.arrastando {
+  background: #3B82F6 !important;
+  border-color: #3B82F6 !important;
+  color: #FFFFFF !important;
+  transform: scale(1.12);
+}
+[data-theme="dark"] #view-despensa .item-card .contador-qtde .qtde-num-slider,
+body.tema-escuro #view-despensa .item-card .contador-qtde .qtde-num-slider {
+  color: #F1F5F9 !important;
+  background: rgba(148, 163, 184, 0.10) !important;
+}
+[data-theme="dark"] #view-despensa .item-card .contador-qtde .qtde-num-slider.ativo,
+[data-theme="dark"] #view-despensa .item-card .contador-qtde .qtde-num-slider.arrastando,
+body.tema-escuro #view-despensa .item-card .contador-qtde .qtde-num-slider.ativo,
+body.tema-escuro #view-despensa .item-card .contador-qtde .qtde-num-slider.arrastando {
+  background: #3B82F6 !important;
+  color: #FFFFFF !important;
+}
+
+/* ===== Popover do slider de quantidade ===== */
+.popover-slider-qtde {
+  position: fixed;
+  z-index: 10050;
+  width: min(300px, calc(100vw - 16px));
+  padding: 10px 12px 10px;
+  border-radius: 14px;
+  background: #FFFFFF;
+  color: #1E293B;
+  border: 1px solid rgba(59, 130, 246, 0.35);
+  box-shadow: 0 12px 32px rgba(15, 23, 42, 0.35);
+  animation: psqEntrar 0.14s ease-out;
+  touch-action: none;
+}
+@keyframes psqEntrar { from { opacity: 0; transform: translateY(-4px) scale(0.97); } to { opacity: 1; transform: none; } }
+[data-theme="dark"] .popover-slider-qtde,
+body.tema-escuro .popover-slider-qtde {
+  background: #1E293B;
+  color: #F1F5F9;
+  border-color: rgba(59, 130, 246, 0.5);
+}
+.popover-slider-qtde .psq-topo { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+.popover-slider-qtde .psq-nome { font-size: 0.78rem; font-weight: 700; opacity: 0.75; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.popover-slider-qtde .psq-valor { font-size: 1.6rem; font-weight: 900; color: #3B82F6; line-height: 1; font-variant-numeric: tabular-nums; min-width: 36px; text-align: right; }
+.popover-slider-qtde .psq-linha { display: flex; align-items: center; gap: 8px; }
+.popover-slider-qtde .psq-step {
+  width: 32px; height: 32px; flex-shrink: 0;
+  border-radius: 50%; border: none; cursor: pointer;
+  background: rgba(59, 130, 246, 0.12); color: #3B82F6;
+  font-size: 1.2rem; font-weight: 800; line-height: 1;
+}
+.popover-slider-qtde .psq-range {
+  --psq-pct: 0%;
+  flex: 1; height: 8px; margin: 0;
+  -webkit-appearance: none; appearance: none;
+  border-radius: 999px; outline: none; cursor: pointer;
+  background: linear-gradient(to right, #3B82F6 0%, #3B82F6 var(--psq-pct), rgba(148, 163, 184, 0.35) var(--psq-pct), rgba(148, 163, 184, 0.35) 100%);
+}
+.popover-slider-qtde .psq-range::-webkit-slider-thumb {
+  -webkit-appearance: none; appearance: none;
+  width: 24px; height: 24px; border-radius: 50%;
+  background: #FFFFFF; border: 3px solid #3B82F6;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
+}
+.popover-slider-qtde .psq-range::-moz-range-thumb {
+  width: 20px; height: 20px; border-radius: 50%;
+  background: #FFFFFF; border: 3px solid #3B82F6;
+}
+.popover-slider-qtde .psq-atalhos { display: flex; align-items: center; gap: 5px; margin-top: 10px; }
+.popover-slider-qtde .psq-chip {
+  flex: 1; height: 28px; border-radius: 8px; cursor: pointer;
+  border: 1px solid rgba(148, 163, 184, 0.4); background: transparent; color: inherit;
+  font-size: 0.82rem; font-weight: 800;
+}
+.popover-slider-qtde .psq-chip.ativo { background: #3B82F6; border-color: #3B82F6; color: #FFFFFF; }
+.popover-slider-qtde .psq-ok {
+  height: 28px; padding: 0 12px; border-radius: 8px; border: none; cursor: pointer;
+  background: #10B981; color: #FFFFFF; font-size: 0.82rem; font-weight: 800;
+}

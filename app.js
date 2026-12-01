@@ -6381,9 +6381,10 @@ function alternarFiltroFavoritosCategoria(categoria, event) {
 
             <!-- Coluna de Quantidade editável na frente do nome -->
             <div class="contador-qtde" style="margin-right: 2px; ${estaNaLista ? '' : 'opacity: 0.5;'}" onclick="event.stopPropagation()">
-              <button type="button" class="btn-step btn-step-triangulo-diminuir" onclick="event.stopPropagation(); alterarQuantidadeMontarLista('${prod.id}', -1, event)" title="Diminuir (vermelho)">▼</button>
-              <input type="number" min="1" class="input-qtde-card" value="${qtde}" id="qtde-montar-${prod.id}" onclick="event.stopPropagation()" onchange="definirQuantidadeMontarLista('${prod.id}', this.value, event)" />
-              <button type="button" class="btn-step btn-step-triangulo-aumentar" onclick="event.stopPropagation(); alterarQuantidadeMontarLista('${prod.id}', 1, event)" title="Aumentar (azul)">▲</button>
+              <button type="button" class="qtde-num-slider" id="qtde-montar-${prod.id}" data-prod-id="${prod.id}"
+                      onpointerdown="iniciarSliderQtdeMontar('${prod.id}', this, event)"
+                      onclick="event.stopPropagation()"
+                      title="Toque para ajustar a quantidade (arraste para a direita para aumentar)">${qtde}</button>
             </div>
 
             <div class="item-corpo">
@@ -7201,7 +7202,10 @@ function definirQuantidadeMontarLista(produtoId, novoValor, event) {
 
   prod.qtde = val;
   const qtdeEl = document.getElementById(`qtde-montar-${prod.id}`);
-  if (qtdeEl && qtdeEl.tagName === 'INPUT') qtdeEl.value = val;
+  if (qtdeEl) {
+    if (qtdeEl.tagName === 'INPUT') qtdeEl.value = val;
+    else qtdeEl.textContent = val;
+  }
 
   const itemNaLista = AppState.listaAtiva.find(it => String(it.id) === String(prod.id));
   if (itemNaLista) {
@@ -7212,6 +7216,256 @@ function definirQuantidadeMontarLista(produtoId, novoValor, event) {
   atualizarBalaoTotalCategoria(prod.categoria || 'Diversos');
   renderizarListaCompras();
   atualizarCardResumo();
+}
+
+// ===== SLIDER INTELIGENTE DE QUANTIDADE (Montar Lista) =====
+// Toque no número abre um slider; arrastar para a direita aumenta.
+// Escala inteligente: passos de 1 até 12, depois saltos em valores comuns de compra.
+const ESCALA_SLIDER_QTDE = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 15, 18, 20, 24, 30, 36, 40, 48, 50, 60, 72, 100];
+const PX_POR_PASSO_SLIDER_QTDE = 16;
+let sliderQtdeState = null;   // popover aberto
+let gestoQtdeState = null;    // gesto iniciado no número
+
+function obterEscalaSliderQtde(valorAtual) {
+  const escala = ESCALA_SLIDER_QTDE.slice();
+  const v = parseInt(valorAtual, 10);
+  if (!isNaN(v) && v >= 1 && !escala.includes(v)) {
+    escala.push(v);
+    escala.sort((a, b) => a - b);
+  }
+  return escala;
+}
+
+function iniciarSliderQtdeMontar(produtoId, el, event) {
+  if (event) event.stopPropagation();
+  if (event && event.pointerType === 'mouse' && event.button !== 0) return;
+  const prod = AppState.catalogo.find(p => String(p.id) === String(produtoId));
+  if (!prod) return;
+
+  // Se já está aberto para este produto, apenas permite arrastar de novo
+  const jaAbertoMesmo = sliderQtdeState && String(sliderQtdeState.prodId) === String(produtoId);
+  if (sliderQtdeState && !jaAbertoMesmo) fecharSliderQtdeMontar();
+
+  gestoQtdeState = {
+    prodId: produtoId,
+    el,
+    pointerId: event ? event.pointerId : null,
+    startX: event ? event.clientX : 0,
+    startY: event ? event.clientY : 0,
+    arrastando: false,
+    indiceInicial: 0
+  };
+
+  const onMove = (e) => {
+    if (!gestoQtdeState || (gestoQtdeState.pointerId !== null && e.pointerId !== gestoQtdeState.pointerId)) return;
+    const dx = e.clientX - gestoQtdeState.startX;
+    const dy = e.clientY - gestoQtdeState.startY;
+    if (!gestoQtdeState.arrastando) {
+      if (Math.abs(dx) > 6 && Math.abs(dx) > Math.abs(dy)) {
+        gestoQtdeState.arrastando = true;
+        try { el.setPointerCapture(e.pointerId); } catch (_) {}
+        if (!sliderQtdeState) abrirSliderQtdeMontar(produtoId, el);
+        gestoQtdeState.indiceInicial = sliderQtdeState ? sliderQtdeState.indice : 0;
+        gestoQtdeState.startX = e.clientX;
+        el.classList.add('arrastando');
+      } else if (Math.abs(dy) > 10) {
+        finalizarGesto(false);
+      }
+      return;
+    }
+    if (e.cancelable) e.preventDefault();
+    const passos = Math.round((e.clientX - gestoQtdeState.startX) / PX_POR_PASSO_SLIDER_QTDE);
+    aplicarIndiceSliderQtde(gestoQtdeState.indiceInicial + passos);
+  };
+
+  const onUp = (e) => {
+    if (!gestoQtdeState) return;
+    finalizarGesto(e.type === 'pointerup');
+  };
+
+  function finalizarGesto(foiToque) {
+    const st = gestoQtdeState;
+    gestoQtdeState = null;
+    el.removeEventListener('pointermove', onMove);
+    el.removeEventListener('pointerup', onUp);
+    el.removeEventListener('pointercancel', onUp);
+    el.classList.remove('arrastando');
+    if (!st) return;
+    if (st.arrastando) {
+      commitSliderQtdeMontar();
+    } else if (foiToque && !jaAbertoMesmo) {
+      abrirSliderQtdeMontar(produtoId, el);
+    } else if (foiToque && jaAbertoMesmo) {
+      fecharSliderQtdeMontar();
+    }
+  }
+
+  el.addEventListener('pointermove', onMove);
+  el.addEventListener('pointerup', onUp);
+  el.addEventListener('pointercancel', onUp);
+}
+
+function abrirSliderQtdeMontar(produtoId, anchorEl) {
+  const prod = AppState.catalogo.find(p => String(p.id) === String(produtoId));
+  if (!prod) return;
+  fecharSliderQtdeMontar();
+
+  const qtdeAtual = prod.qtde || 1;
+  const escala = obterEscalaSliderQtde(qtdeAtual);
+  const indice = Math.max(0, escala.indexOf(qtdeAtual));
+
+  const pop = document.createElement('div');
+  pop.className = 'popover-slider-qtde';
+  pop.innerHTML = `
+    <div class="psq-topo">
+      <span class="psq-nome">${escapeHtml(prod.nome || '')}</span>
+      <span class="psq-valor">${qtdeAtual}</span>
+    </div>
+    <div class="psq-linha">
+      <button type="button" class="psq-step" data-delta="-1" title="Diminuir">−</button>
+      <input type="range" class="psq-range" min="0" max="${escala.length - 1}" step="1" value="${indice}" />
+      <button type="button" class="psq-step" data-delta="1" title="Aumentar">+</button>
+    </div>
+    <div class="psq-atalhos">
+      ${[1, 2, 3, 6, 12, 24].map(n => `<button type="button" class="psq-chip" data-valor="${n}">${n}</button>`).join('')}
+      <button type="button" class="psq-ok">OK</button>
+    </div>`;
+  document.body.appendChild(pop);
+
+  sliderQtdeState = { prodId: produtoId, anchorEl, pop, escala, indice, valor: qtdeAtual, timerCommit: null };
+
+  const range = pop.querySelector('.psq-range');
+  range.addEventListener('input', () => aplicarIndiceSliderQtde(parseInt(range.value, 10)));
+  range.addEventListener('change', () => commitSliderQtdeMontar());
+  pop.querySelectorAll('.psq-step').forEach(b => b.addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (!sliderQtdeState) return;
+    // Botões finos: +1/-1 real (não pula na escala)
+    const novo = Math.max(1, sliderQtdeState.valor + parseInt(b.dataset.delta, 10));
+    definirValorSliderQtde(novo);
+    commitSliderQtdeMontar();
+  }));
+  pop.querySelectorAll('.psq-chip').forEach(b => b.addEventListener('click', (e) => {
+    e.stopPropagation();
+    definirValorSliderQtde(parseInt(b.dataset.valor, 10));
+    commitSliderQtdeMontar();
+  }));
+  pop.querySelector('.psq-ok').addEventListener('click', (e) => { e.stopPropagation(); fecharSliderQtdeMontar(); });
+  pop.addEventListener('pointerdown', (e) => e.stopPropagation());
+  pop.addEventListener('click', (e) => e.stopPropagation());
+
+  posicionarSliderQtdeMontar();
+  atualizarDestaqueSliderQtde();
+  anchorEl.classList.add('ativo');
+
+  setTimeout(() => {
+    document.addEventListener('pointerdown', fecharSliderQtdeAoTocarFora, true);
+    window.addEventListener('resize', fecharSliderQtdeMontar);
+    window.addEventListener('scroll', fecharSliderQtdeMontar, true);
+    document.addEventListener('keydown', teclaSliderQtdeMontar);
+  }, 0);
+}
+
+function posicionarSliderQtdeMontar() {
+  if (!sliderQtdeState) return;
+  const { pop, anchorEl } = sliderQtdeState;
+  const r = anchorEl.getBoundingClientRect();
+  const vw = window.innerWidth, vh = window.innerHeight;
+  const w = pop.offsetWidth, h = pop.offsetHeight;
+  let left = r.left - 8;
+  left = Math.max(8, Math.min(left, vw - w - 8));
+  let top = r.bottom + 6;
+  if (top + h > vh - 70) top = r.top - h - 6; // abre para cima se faltar espaço (barra inferior)
+  top = Math.max(8, top);
+  pop.style.left = `${left}px`;
+  pop.style.top = `${top}px`;
+}
+
+function definirValorSliderQtde(valor) {
+  if (!sliderQtdeState) return;
+  let escala = sliderQtdeState.escala;
+  if (!escala.includes(valor)) {
+    escala = obterEscalaSliderQtde(valor);
+    sliderQtdeState.escala = escala;
+    const range = sliderQtdeState.pop.querySelector('.psq-range');
+    if (range) range.max = escala.length - 1;
+  }
+  aplicarIndiceSliderQtde(escala.indexOf(valor));
+}
+
+function aplicarIndiceSliderQtde(indice) {
+  if (!sliderQtdeState) return;
+  const { escala } = sliderQtdeState;
+  indice = Math.max(0, Math.min(escala.length - 1, indice));
+  const valor = escala[indice];
+  const mudou = valor !== sliderQtdeState.valor;
+  sliderQtdeState.indice = indice;
+  sliderQtdeState.valor = valor;
+
+  const range = sliderQtdeState.pop.querySelector('.psq-range');
+  if (range && parseInt(range.value, 10) !== indice) range.value = indice;
+  const valEl = sliderQtdeState.pop.querySelector('.psq-valor');
+  if (valEl) valEl.textContent = valor;
+  if (sliderQtdeState.anchorEl) sliderQtdeState.anchorEl.textContent = valor;
+  atualizarDestaqueSliderQtde();
+
+  if (mudou) {
+    if (navigator.vibrate) { try { navigator.vibrate(4); } catch (_) {} }
+    clearTimeout(sliderQtdeState.timerCommit);
+    sliderQtdeState.timerCommit = setTimeout(commitSliderQtdeMontar, 350);
+  }
+}
+
+function atualizarDestaqueSliderQtde() {
+  if (!sliderQtdeState) return;
+  const { pop, escala, indice, valor } = sliderQtdeState;
+  const range = pop.querySelector('.psq-range');
+  if (range) {
+    const pct = escala.length > 1 ? (indice / (escala.length - 1)) * 100 : 0;
+    range.style.setProperty('--psq-pct', `${pct}%`);
+  }
+  pop.querySelectorAll('.psq-chip').forEach(c => c.classList.toggle('ativo', parseInt(c.dataset.valor, 10) === valor));
+}
+
+function commitSliderQtdeMontar() {
+  if (!sliderQtdeState) return;
+  clearTimeout(sliderQtdeState.timerCommit);
+  const prod = AppState.catalogo.find(p => String(p.id) === String(sliderQtdeState.prodId));
+  if (!prod) return;
+  if ((prod.qtde || 1) !== sliderQtdeState.valor) {
+    definirQuantidadeMontarLista(sliderQtdeState.prodId, sliderQtdeState.valor);
+  }
+}
+
+function fecharSliderQtdeMontar() {
+  if (!sliderQtdeState) return;
+  commitSliderQtdeMontar();
+  const { pop, anchorEl } = sliderQtdeState;
+  if (anchorEl) anchorEl.classList.remove('ativo');
+  if (pop && pop.parentNode) pop.parentNode.removeChild(pop);
+  sliderQtdeState = null;
+  document.removeEventListener('pointerdown', fecharSliderQtdeAoTocarFora, true);
+  window.removeEventListener('resize', fecharSliderQtdeMontar);
+  window.removeEventListener('scroll', fecharSliderQtdeMontar, true);
+  document.removeEventListener('keydown', teclaSliderQtdeMontar);
+}
+
+function fecharSliderQtdeAoTocarFora(e) {
+  if (!sliderQtdeState) return;
+  if (sliderQtdeState.pop.contains(e.target)) return;
+  if (e.target === sliderQtdeState.anchorEl) return; // o próprio número trata o gesto
+  fecharSliderQtdeMontar();
+  // Evita que o toque de fechar também marque/desmarque um card
+  const engolirClick = (ev) => { ev.stopPropagation(); ev.preventDefault(); };
+  document.addEventListener('click', engolirClick, true);
+  setTimeout(() => document.removeEventListener('click', engolirClick, true), 400);
+}
+
+function teclaSliderQtdeMontar(e) {
+  if (!sliderQtdeState) return;
+  if (e.key === 'Escape' || e.key === 'Enter') { e.preventDefault(); fecharSliderQtdeMontar(); }
+  else if (e.key === 'ArrowRight' || e.key === 'ArrowUp') { e.preventDefault(); aplicarIndiceSliderQtde(sliderQtdeState.indice + 1); }
+  else if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') { e.preventDefault(); aplicarIndiceSliderQtde(sliderQtdeState.indice - 1); }
 }
 
 // Controle do Modal de Exclusão da Despensa (Centro da Página)
