@@ -13061,6 +13061,161 @@ body.tema-escuro .mobile-nav-btn.ativo .mobile-nav-label {
   100% { transform: translateX(0) rotate(0deg); }
 }
 
+/* Botão ícone Redefinir no cabeçalho (apenas aba Criar Lista) */
+.btn-redefinir-lista-header {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: #F59E0B;
+  border-radius: 6px;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: transform 0.2s ease, background 0.15s ease, color 0.15s ease;
+}
+
+.btn-redefinir-lista-header:hover {
+  background: rgba(245, 158, 11, 0.14);
+  color: #FBBF24;
+  transform: rotate(-35deg);
+}
+
+.btn-redefinir-lista-header:active {
+  transform: rotate(-90deg) scale(0.94);
+}
+
+/* Modalzinho Redefinir Lista (SIM / NÃO) */
+.modal-redefinir-lista-box {
+  max-width: 340px !important;
+  text-align: center;
+}
+
+.modal-redefinir-icone {
+  width: 48px;
+  height: 48px;
+  margin: 0 auto 10px auto;
+  border-radius: 50%;
+  background: rgba(245, 158, 11, 0.16);
+  border: 1.5px solid rgba(245, 158, 11, 0.45);
+  color: #F59E0B;
+  font-size: 1.65rem;
+  font-weight: 900;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+}
+
+/* Barra de seleção em Comprar (Limpar compras aparece a partir do 2º card selecionado) */
+.comprar-barra-selecao-topo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 8px 6px 8px;
+  margin-bottom: 4px;
+}
+
+/* Seleção múltipla nos cards/linhas de Comprar */
+#view-lista .mcol-tr-item {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+#view-lista .mcol-tr-item.marcado-selecao-comprar td {
+  background: rgba(14, 165, 233, 0.16) !important;
+  box-shadow: inset 0 1px 0 rgba(56, 189, 248, 0.45), inset 0 -1px 0 rgba(56, 189, 248, 0.45);
+}
+
+[data-theme="dark"] #view-lista .mcol-tr-item.marcado-selecao-comprar td,
+body.tema-escuro #view-lista .mcol-tr-item.marcado-selecao-comprar td {
+  background: rgba(14, 165, 233, 0.24) !important;
+}
+
+#view-lista .mcol-tr-item.row-alvo-comprar-lp td {
+  box-shadow: inset 0 1.5px 0 rgba(245, 158, 11, 0.7), inset 0 -1.5px 0 rgba(245, 158, 11, 0.7);
+}
+
+.badge-popover-ja-favorito {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 11px;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.16);
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  color: #CBD5E1;
+  font-size: 0.76rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+/* Modal Salvar Item(s) em Lista (várias listas) */
+.modal-salvar-itens-lista-box {
+  max-width: 390px !important;
+}
+
+.salvar-itens-lista-existentes {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 210px;
+  overflow-y: auto;
+  margin-bottom: 12px;
+}
+
+.salvar-itens-vazio {
+  font-size: 0.76rem;
+  color: var(--text-muted);
+  padding: 10px;
+  text-align: center;
+  border: 1px dashed var(--border);
+  border-radius: 8px;
+}
+
+.btn-escolher-lista-destino {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding: 9px 11px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: rgba(14, 165, 233, 0.08);
+  color: var(--text-main);
+  font-size: 0.82rem;
+  font-weight: 700;
+  cursor: pointer;
+  text-align: left;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.btn-escolher-lista-destino:hover {
+  background: rgba(14, 165, 233, 0.18);
+  border-color: #38BDF8;
+}
+
+.btn-lista-dest-qtd {
+  font-size: 0.72rem;
+  font-weight: 800;
+  color: #0EA5E9;
+  white-space: nowrap;
+}
+
+.salvar-itens-nova-lista-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+
 /* Destaque claro dos cards selecionados no modo de seleção múltipla */
 #view-despensa.modo-selecao-multipla-ativo .item-card {
   border-style: dashed !important;

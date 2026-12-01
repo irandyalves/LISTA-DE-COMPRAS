@@ -1033,6 +1033,7 @@ document.addEventListener('DOMContentLoaded', () => {
   inicializarEscalaFonteMontar();
   inicializarSwipeDeleteMobile();
   inicializarLongPressFavoritoDespensa();
+  inicializarLongPressComprar();
   atualizarAlturaPainelCongeladoCSS();
   window.addEventListener('resize', atualizarAlturaPainelCongeladoCSS);
   window.addEventListener('orientationchange', atualizarAlturaPainelCongeladoCSS);
@@ -5153,8 +5154,9 @@ function renderizarListaCompras() {
         `;
       }
 
+      const marcadoSelComprar = (typeof itensSelecionadosComprar !== 'undefined' && itensSelecionadosComprar.has(String(item.id))) ? 'marcado-selecao-comprar' : '';
       linhasTabelaHtml += `
-        <tr class="mcol-tr-item ${item.compraRapida ? 'tr-item-compra-rapida' : ''} ${item.compraRapida && AppState.fundoCompraRapidaClaro !== false ? 'fundo-claro' : ''} ${item.comprado ? 'item-linha-comprado' : ''} ${classePendente}" id="tr-item-${item.id}">
+        <tr class="mcol-tr-item ${item.compraRapida ? 'tr-item-compra-rapida' : ''} ${item.compraRapida && AppState.fundoCompraRapidaClaro !== false ? 'fundo-claro' : ''} ${item.comprado ? 'item-linha-comprado' : ''} ${classePendente} ${marcadoSelComprar}" id="tr-item-${item.id}" data-item-id="${item.id}">
           ${item.compraRapida ? `
             <td colspan="2" class="mcol-td-produto mcol-td-produto-cr">
           ` : `
@@ -5281,6 +5283,10 @@ function renderizarListaCompras() {
       </table>
     </div>
   `;
+
+  if (typeof atualizarBotaoDeletarLoteHeader === 'function') {
+    atualizarBotaoDeletarLoteHeader();
+  }
 
   // Preservar e travar a posição de rolagem em todos os contêineres para JAMAIS mover a tela
   const restaurarTodosScrolls = () => {
@@ -8475,6 +8481,15 @@ function reordenarLinhaNaCategoria(item) {
 
 function alternarItemComprado(id) {
   if (houveArrastoRecente) return;
+  if (typeof bloquearClickComprarAte !== 'undefined' && Date.now() < bloquearClickComprarAte) return;
+  if (typeof popoverAcaoComprarState !== 'undefined' && popoverAcaoComprarState.el) {
+    fecharPopoverAcaoComprar();
+    return;
+  }
+  if (typeof modoSelecaoMultiplaComprar !== 'undefined' && modoSelecaoMultiplaComprar) {
+    alternarSelecaoCardComprar(id);
+    return;
+  }
   const item = AppState.listaAtiva.find(i => String(i.id) === String(id));
   if (!item) return;
 
@@ -9501,9 +9516,20 @@ function inicializarSwipeDeleteMobile() {
   );
 }
 
-// Seleção Múltipla em Lote de Cards em Montar Lista (Checkbox no Cabeçalho)
+// Seleção Múltipla em Lote de Cards (Montar Lista e Comprar) + Redefinir Lista
 const itensSelecionadosExclusaoLote = new Set();
 let modoSelecaoMultiplaDespensa = false;
+
+const itensSelecionadosComprar = new Set();
+let modoSelecaoMultiplaComprar = false;
+
+function alternarModoSelecaoHeaderAtivo(ativo) {
+  if (AppState && AppState.abaAtiva === 'lista') {
+    alternarModoSelecaoMultiplaComprar(ativo);
+  } else if (AppState && AppState.abaAtiva === 'despensa') {
+    alternarModoSelecaoMultiplaDespensa(ativo);
+  }
+}
 
 function alternarModoSelecaoMultiplaDespensa(ativo) {
   modoSelecaoMultiplaDespensa = !!ativo;
@@ -9541,46 +9567,695 @@ function alternarSelecaoLoteExclusaoDespensa(produtoId, checkboxEl) {
   atualizarBotaoDeletarLoteHeader();
 }
 
+function alternarModoSelecaoMultiplaComprar(ativo) {
+  modoSelecaoMultiplaComprar = !!ativo;
+
+  if (!modoSelecaoMultiplaComprar) {
+    itensSelecionadosComprar.clear();
+    document.querySelectorAll('#view-lista .mcol-tr-item.marcado-selecao-comprar').forEach(el => {
+      el.classList.remove('marcado-selecao-comprar');
+    });
+    if (typeof fecharPopoverAcaoComprar === 'function') {
+      fecharPopoverAcaoComprar();
+    }
+  }
+
+  const vLista = document.getElementById('view-lista');
+  if (vLista) {
+    vLista.classList.toggle('modo-selecao-comprar-ativo', modoSelecaoMultiplaComprar);
+  }
+
+  atualizarBotaoDeletarLoteHeader();
+}
+
+function alternarSelecaoCardComprar(itemId) {
+  const idStr = String(itemId);
+  const marcado = !itensSelecionadosComprar.has(idStr);
+  if (marcado) {
+    itensSelecionadosComprar.add(idStr);
+  } else {
+    itensSelecionadosComprar.delete(idStr);
+  }
+  const trEl = document.getElementById(`tr-item-${idStr}`);
+  if (trEl) {
+    trEl.classList.toggle('marcado-selecao-comprar', marcado);
+  }
+  atualizarBotaoDeletarLoteHeader();
+}
+
+function aoClicarLimparComprasSelecionadas(btnEl, event) {
+  if (event) event.stopPropagation();
+  animarCliqueBotaoTopoDespensa(btnEl);
+
+  const ids = Array.from(itensSelecionadosComprar);
+  if (ids.length < 2) return;
+
+  const setIds = new Set(ids.map(String));
+  const nomesRemovidos = [];
+  let qtdRemovidos = 0;
+
+  (AppState.listaAtiva || []).forEach(item => {
+    if (!setIds.has(String(item.id))) return;
+    qtdRemovidos++;
+    const catId = item.catalogoId || String(item.id).replace(/^cr_item_/, '');
+    const prod = (AppState.catalogo || []).find(p => String(p.id) === String(catId) || `item_despensa_${p.id}` === String(item.id));
+    if (prod) {
+      if (item.compraRapida) {
+        prod.compraRapida = false;
+        prod.compradoCR = false;
+        prod.compradoPorCR = null;
+        prod.compradoEmCR = null;
+        prod.precoRegistradoCR = 0;
+        if (typeof estadoCompraRapida !== 'undefined' && estadoCompraRapida.selecionadosTemp) {
+          estadoCompraRapida.selecionadosTemp.delete(String(prod.id));
+        }
+        registrarTimestampModificacaoItem('cr_item_' + prod.id);
+      } else {
+        prod.selecionado = false;
+        prod.comprado = false;
+        prod.novoPedidoCasa = false;
+        prod.precoRegistradoMercado = 0;
+        prod._compradoExplicitoListaNormal = false;
+        prod.compradoPor = null;
+        prod.compradoEm = null;
+      }
+      registrarTimestampModificacaoItem(prod.id);
+    }
+    nomesRemovidos.push(item.nome || 'Item');
+  });
+
+  AppState.listaAtiva = (AppState.listaAtiva || []).filter(i => !setIds.has(String(i.id)));
+  if (nomesRemovidos.length > 0) {
+    registrarEventoSincronizacao('desistiu', nomesRemovidos);
+  }
+
+  itensSelecionadosComprar.clear();
+  modoSelecaoMultiplaComprar = false;
+  const vLista = document.getElementById('view-lista');
+  if (vLista) vLista.classList.remove('modo-selecao-comprar-ativo');
+
+  if (typeof forcarSincronizacaoImediataNuvem === 'function') {
+    forcarSincronizacaoImediataNuvem();
+  } else {
+    salvarEstado(true);
+  }
+
+  renderizarListaCompras();
+  renderizarDespensa();
+  atualizarCardResumo();
+  atualizarContadorSidebarMontar();
+  if (typeof atualizarBadgeCompraRapida === 'function') atualizarBadgeCompraRapida();
+  atualizarBotaoDeletarLoteHeader();
+
+  mostrarNotificacaoToast(`🗑️ ${qtdRemovidos} compras removidas!`);
+}
+
+// Redefinir Lista (aba Criar Lista -> ícone no cabeçalho -> modal SIM / NÃO)
+function abrirModalRedefinirLista() {
+  const modal = document.getElementById('modal-confirm-redefinir-lista');
+  if (modal) modal.style.display = 'flex';
+}
+
+function confirmarRedefinirListaDesmarcarTudo() {
+  fecharModal('modal-confirm-redefinir-lista');
+
+  (AppState.catalogo || []).forEach(p => {
+    p.selecionado = false;
+    p.comprado = false;
+    p._compradoExplicitoListaNormal = false;
+    p.compradoPor = null;
+    p.compradoPorIcone = null;
+    p.compradoEm = null;
+    p.novoPedidoCasa = false;
+    p.precoRegistradoMercado = 0;
+    p.compraRapida = false;
+    p.compradoCR = false;
+    p.compradoPorCR = null;
+    p.compradoEmCR = null;
+    p.precoRegistradoCR = 0;
+  });
+
+  AppState.listaAtiva = [];
+  if (typeof estadoCompraRapida !== 'undefined' && estadoCompraRapida.selecionadosTemp) {
+    estadoCompraRapida.selecionadosTemp.clear();
+  }
+  itensSelecionadosExclusaoLote.clear();
+  modoSelecaoMultiplaDespensa = false;
+  itensSelecionadosComprar.clear();
+  modoSelecaoMultiplaComprar = false;
+  const vDespensa = document.getElementById('view-despensa');
+  if (vDespensa) vDespensa.classList.remove('modo-selecao-multipla-ativo');
+
+  if (typeof forcarSincronizacaoImediataNuvem === 'function') {
+    forcarSincronizacaoImediataNuvem();
+  } else {
+    salvarEstado(true);
+  }
+
+  renderizarTudo();
+  atualizarContadorSidebarMontar();
+  if (typeof atualizarBadgeCompraRapida === 'function') atualizarBadgeCompraRapida();
+  atualizarBotaoDeletarLoteHeader();
+
+  mostrarNotificacaoToast('↺ Lista redefinida! Todos os itens foram desmarcados.');
+}
+
+// =========================================================================
+// ABA COMPRAR: LONG-PRESS 0,5s (ADD FAVORITO / SALVAR LISTA)
+// =========================================================================
+let estadoPressComprar = null;
+let bloquearClickComprarAte = 0;
+let popoverAcaoComprarState = { el: null, rowEl: null, itemId: null };
+let idsCatalogoPendentesSalvarLista = [];
+
+function fecharPopoverAcaoComprar() {
+  if (popoverAcaoComprarState.el) {
+    popoverAcaoComprarState.el.remove();
+    popoverAcaoComprarState.el = null;
+  }
+  if (popoverAcaoComprarState.rowEl) {
+    popoverAcaoComprarState.rowEl.classList.remove('row-alvo-comprar-lp');
+    popoverAcaoComprarState.rowEl = null;
+  }
+  popoverAcaoComprarState.itemId = null;
+}
+
+function resolverProdutosAlvoComprar(itemId) {
+  const idsLista = (modoSelecaoMultiplaComprar && itensSelecionadosComprar.size > 0)
+    ? Array.from(itensSelecionadosComprar)
+    : [String(itemId)];
+
+  const produtos = [];
+  const vistos = new Set();
+  idsLista.forEach(lid => {
+    const itemLista = (AppState.listaAtiva || []).find(i => String(i.id) === String(lid));
+    if (!itemLista) return;
+    const catId = String(itemLista.catalogoId || String(itemLista.id).replace(/^cr_item_/, ''));
+    const prod = (AppState.catalogo || []).find(p => String(p.id) === catId || String(p.id) === String(itemLista.id));
+    const alvo = prod || itemLista;
+    const chave = String(alvo.id);
+    if (!vistos.has(chave)) {
+      vistos.add(chave);
+      produtos.push({ prod, itemLista, idCat: prod ? String(prod.id) : catId, nome: (prod && prod.nome) || itemLista.nome });
+    }
+  });
+  return produtos;
+}
+
+function executarAddFavoritoComprarLongPress(itemId, event) {
+  if (event) {
+    event.stopPropagation();
+    event.preventDefault();
+  }
+  bloquearClickComprarAte = Date.now() + 450;
+  fecharPopoverAcaoComprar();
+
+  const alvos = resolverProdutosAlvoComprar(itemId);
+  let adicionados = 0;
+  alvos.forEach(({ prod, itemLista, idCat }) => {
+    const jaFav = (prod && !!prod.favorito) || (itemLista && !!itemLista.favorito);
+    if (jaFav) return; // Se já estiver nos favoritos, não vai de novo!
+    if (prod) prod.favorito = true;
+    if (itemLista) itemLista.favorito = true;
+    adicionados++;
+
+    [`btn-fav-despensa-${idCat}`, `btn-fav-lista-${idCat}`, `btn-fav-lista-${itemLista && itemLista.id}`].forEach(idBtn => {
+      const btnFav = document.getElementById(idBtn);
+      if (btnFav) {
+        btnFav.classList.add('ativo');
+        btnFav.title = 'Remover dos favoritos';
+        const svg = btnFav.querySelector('svg');
+        if (svg) {
+          svg.setAttribute('fill', '#F59E0B');
+          svg.setAttribute('stroke', '#D97706');
+        }
+      }
+    });
+  });
+
+  if (adicionados > 0) {
+    salvarEstado(true);
+    mostrarNotificacaoToast(adicionados === 1 ? '⭐ 1 item adicionado aos favoritos!' : `⭐ ${adicionados} itens adicionados aos favoritos!`);
+  } else {
+    mostrarNotificacaoToast('⭐ Já está nos favoritos!');
+  }
+
+  if (modoSelecaoMultiplaComprar) {
+    alternarModoSelecaoMultiplaComprar(false);
+  }
+}
+
+function abrirModalSalvarItensEmLista(itemId, event) {
+  if (event) {
+    event.stopPropagation();
+    event.preventDefault();
+  }
+  bloquearClickComprarAte = Date.now() + 450;
+  fecharPopoverAcaoComprar();
+
+  const alvos = resolverProdutosAlvoComprar(itemId);
+  if (alvos.length === 0) return;
+
+  idsCatalogoPendentesSalvarLista = alvos.map(a => a.idCat).filter(Boolean);
+
+  const resumoEl = document.getElementById('salvar-itens-lista-resumo');
+  if (resumoEl) {
+    if (alvos.length === 1) {
+      const nomeCurto = (typeof obterNomeResumido === 'function') ? obterNomeResumido(alvos[0].nome) : alvos[0].nome;
+      resumoEl.innerHTML = `Escolha a lista para salvar <strong>${escapeHtml(nomeCurto)}</strong> (pode estar em várias listas):`;
+    } else {
+      resumoEl.innerHTML = `Escolha a lista para salvar <strong>${alvos.length} produtos selecionados</strong>:`;
+    }
+  }
+
+  const container = document.getElementById('salvar-itens-lista-existentes');
+  if (container) {
+    const listas = Array.isArray(AppState.listasSalvasNuvem) ? AppState.listasSalvasNuvem : [];
+    if (listas.length === 0) {
+      container.innerHTML = '<div class="salvar-itens-vazio">Nenhuma lista salva ainda. Digite um nome abaixo para criar a primeira!</div>';
+    } else {
+      container.innerHTML = listas.map(l => {
+        const qtd = Array.isArray(l.ids) ? l.ids.length : 0;
+        return `
+          <button type="button" class="btn-escolher-lista-destino" onclick="adicionarItensAListaSalvaExistente('${l.id}')">
+            <span class="btn-lista-dest-nome">${l.tipo === 'catalogo_montar' ? '📋' : '☁️'} ${escapeHtml(l.nome || 'Minha Lista')}</span>
+            <span class="btn-lista-dest-qtd">${qtd} itens • + Salvar</span>
+          </button>
+        `;
+      }).join('');
+    }
+  }
+
+  const inputNova = document.getElementById('input-nova-lista-de-comprar');
+  if (inputNova) inputNova.value = '';
+
+  const modal = document.getElementById('modal-salvar-itens-em-lista');
+  if (modal) modal.style.display = 'flex';
+}
+
+function adicionarItensAListaSalvaExistente(listaId) {
+  const lista = (AppState.listasSalvasNuvem || []).find(l => l.id === listaId);
+  if (!lista) return;
+  if (!Array.isArray(lista.ids)) lista.ids = [];
+  if (!lista.itensDetalhes) lista.itensDetalhes = {};
+  if (!Array.isArray(lista.itensSnapshot)) lista.itensSnapshot = [];
+  if (!Array.isArray(lista.itensCustom)) lista.itensCustom = [];
+
+  let inseridos = 0;
+  idsCatalogoPendentesSalvarLista.forEach(idCat => {
+    const idStr = String(idCat);
+    if (!lista.ids.map(String).includes(idStr)) {
+      lista.ids.push(idStr);
+      inseridos++;
+    }
+    const prod = (AppState.catalogo || []).find(p => String(p.id) === idStr);
+    if (prod) {
+      lista.itensDetalhes[idStr] = {
+        qtde: prod.qtde || 1,
+        marca: prod.marca || null,
+        favorito: !!prod.favorito
+      };
+      if (!lista.itensSnapshot.some(s => String(s.id) === idStr)) {
+        lista.itensSnapshot.push({
+          id: prod.id,
+          nome: prod.nome,
+          categoria: prod.categoria || 'Diversos',
+          icone: prod.icone || 'diversos',
+          precoMedioDF: prod.precoMedioDF || prod.preco || 0,
+          ultimoPreco: prod.ultimoPreco || prod.preco || 0,
+          qtde: prod.qtde || 1,
+          marca: prod.marca || null,
+          favorito: !!prod.favorito
+        });
+      }
+    }
+  });
+
+  localStorage.setItem('listas_salvas_nuvem_v1', JSON.stringify(AppState.listasSalvasNuvem));
+  forcarSincronizacaoImediataNuvem();
+  if (typeof renderizarListasSalvasNuvem === 'function') renderizarListasSalvasNuvem();
+
+  fecharModal('modal-salvar-itens-em-lista');
+  if (modoSelecaoMultiplaComprar) alternarModoSelecaoMultiplaComprar(false);
+
+  mostrarNotificacaoToast(
+    inseridos > 0
+      ? `☁️ Salvo em "${lista.nome}" (${inseridos} ${inseridos === 1 ? 'item adicionado' : 'itens adicionados'})!`
+      : `☁️ Item(s) já estavam em "${lista.nome}"!`
+  );
+}
+
+function confirmarSalvarItensEmNovaLista() {
+  const input = document.getElementById('input-nova-lista-de-comprar');
+  let nome = input ? input.value.trim() : '';
+  if (!nome) {
+    const num = (Array.isArray(AppState.listasSalvasNuvem) ? AppState.listasSalvasNuvem.length : 0) + 1;
+    nome = `Minha Lista #${num}`;
+  }
+  if (!Array.isArray(AppState.listasSalvasNuvem)) AppState.listasSalvasNuvem = [];
+
+  const ids = [...idsCatalogoPendentesSalvarLista];
+  const itensDetalhes = {};
+  const itensSnapshot = [];
+  const itensCustom = [];
+  ids.forEach(idCat => {
+    const prod = (AppState.catalogo || []).find(p => String(p.id) === String(idCat));
+    if (!prod) return;
+    itensDetalhes[prod.id] = { qtde: prod.qtde || 1, marca: prod.marca || null, favorito: !!prod.favorito };
+    const snap = {
+      id: prod.id,
+      nome: prod.nome,
+      categoria: prod.categoria || 'Diversos',
+      icone: prod.icone || 'diversos',
+      precoMedioDF: prod.precoMedioDF || prod.preco || 0,
+      ultimoPreco: prod.ultimoPreco || prod.preco || 0,
+      qtde: prod.qtde || 1,
+      marca: prod.marca || null,
+      favorito: !!prod.favorito
+    };
+    itensSnapshot.push(snap);
+    if (!CATALOGO_PADRAO_EXPANDIDO.some(cp => cp.id === prod.id)) {
+      itensCustom.push(snap);
+    }
+  });
+
+  const agora = new Date();
+  const dataFormatada = agora.toLocaleDateString('pt-BR') + ' às ' + agora.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+
+  AppState.listasSalvasNuvem.unshift({
+    id: 'nuvem_lista_' + Date.now(),
+    nome,
+    icone: '☁️',
+    data: dataFormatada,
+    timestamp: Date.now(),
+    autor: AppState.usuarioAtivo || 'Irandy',
+    ids,
+    itensDetalhes,
+    itensCustom,
+    itensSnapshot
+  });
+
+  localStorage.setItem('listas_salvas_nuvem_v1', JSON.stringify(AppState.listasSalvasNuvem));
+  forcarSincronizacaoImediataNuvem();
+  if (typeof renderizarListasSalvasNuvem === 'function') renderizarListasSalvasNuvem();
+
+  fecharModal('modal-salvar-itens-em-lista');
+  if (modoSelecaoMultiplaComprar) alternarModoSelecaoMultiplaComprar(false);
+
+  mostrarNotificacaoToast(`☁️ Lista "${nome}" salva na nuvem com ${ids.length} ${ids.length === 1 ? 'item' : 'itens'}!`);
+}
+
+function abrirPopoverAcaoComprar(rowEl, itemId) {
+  fecharPopoverAcaoComprar();
+  if (!rowEl || !itemId) return;
+
+  const alvos = resolverProdutosAlvoComprar(itemId);
+  if (alvos.length === 0) return;
+
+  const naoFavoritosCount = alvos.filter(({ prod, itemLista }) => !((prod && prod.favorito) || (itemLista && itemLista.favorito))).length;
+  const todosJaFavoritos = naoFavoritosCount === 0;
+  const sufixoQtd = (modoSelecaoMultiplaComprar && alvos.length > 1) ? ` (${alvos.length})` : '';
+
+  rowEl.classList.add('row-alvo-comprar-lp');
+
+  const popover = document.createElement('div');
+  popover.id = 'popover-acao-comprar-lp';
+  popover.className = 'popover-favorito-longpress popover-acao-comprar-lp';
+  popover.innerHTML = `
+    ${todosJaFavoritos ? `
+      <span class="badge-popover-ja-favorito" title="Todos os itens já estão nos favoritos">⭐ Já favorito</span>
+    ` : `
+      <button type="button" class="btn-popover-favorito-acao" title="Adicionar aos favoritos">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#F59E0B" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon>
+        </svg>
+        <span>Add favorito${naoFavoritosCount > 1 ? ` (${naoFavoritosCount})` : ''}</span>
+      </button>
+    `}
+    <button type="button" class="btn-popover-compra-acao" title="Salvar em uma ou mais listas na nuvem">
+      <span>💾 Salvar lista${sufixoQtd}</span>
+    </button>
+    <button type="button" class="btn-popover-favorito-fechar" title="Fechar">✕</button>
+  `;
+
+  popover.addEventListener('pointerdown', (e) => e.stopPropagation());
+
+  const btnFav = popover.querySelector('.btn-popover-favorito-acao');
+  if (btnFav) {
+    btnFav.addEventListener('click', (e) => executarAddFavoritoComprarLongPress(itemId, e));
+  }
+  const btnSalvar = popover.querySelector('.btn-popover-compra-acao');
+  if (btnSalvar) {
+    btnSalvar.addEventListener('click', (e) => abrirModalSalvarItensEmLista(itemId, e));
+  }
+  const btnFechar = popover.querySelector('.btn-popover-favorito-fechar');
+  if (btnFechar) {
+    btnFechar.addEventListener('click', (e) => {
+      e.stopPropagation();
+      e.preventDefault();
+      bloquearClickComprarAte = Date.now() + 350;
+      fecharPopoverAcaoComprar();
+    });
+  }
+
+  document.body.appendChild(popover);
+
+  const rect = rowEl.getBoundingClientRect();
+  const popRect = popover.getBoundingClientRect();
+  const margem = 10;
+  let left = rect.left + (rect.width / 2) - (popRect.width / 2);
+  left = Math.max(margem, Math.min(left, window.innerWidth - popRect.width - margem));
+
+  let top = rect.top - popRect.height - 8;
+  if (top < 64) {
+    top = rect.bottom + 8;
+    popover.classList.add('posicao-abaixo');
+  }
+
+  popover.style.left = `${Math.round(left)}px`;
+  popover.style.top = `${Math.round(top)}px`;
+
+  requestAnimationFrame(() => popover.classList.add('visivel'));
+  popoverAcaoComprarState = { el: popover, rowEl, itemId };
+}
+
+function inicializarLongPressComprar() {
+  const container = document.getElementById('itens-lista-container');
+  if (!container || container._longPressComprarInit) return;
+  container._longPressComprarInit = true;
+
+  const seletoresIgnorados = 'button, input, select, a, .contador-qtde-tabela, .btn-mic-preco-verde, .badge-preco-real, .btn-favorito-item, .btn-delete-item-tabela, #popover-acao-comprar-lp';
+
+  function cancelarPressComprar() {
+    if (!estadoPressComprar) return;
+    if (estadoPressComprar.timerLongPress) clearTimeout(estadoPressComprar.timerLongPress);
+    if (estadoPressComprar.rowEl) estadoPressComprar.rowEl.classList.remove('row-segurando-comprar');
+    estadoPressComprar = null;
+  }
+
+  container.addEventListener('pointerdown', (e) => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    if (e.target.closest(seletoresIgnorados)) return;
+
+    if (popoverAcaoComprarState.el) {
+      fecharPopoverAcaoComprar();
+      bloquearClickComprarAte = Date.now() + 450;
+      return;
+    }
+
+    const rowEl = e.target.closest('.mcol-tr-item');
+    if (!rowEl) return;
+    const itemId = rowEl.getAttribute('data-item-id') || (rowEl.id ? rowEl.id.replace('tr-item-', '') : null);
+    if (!itemId) return;
+
+    cancelarPressComprar();
+
+    const estado = {
+      pointerId: e.pointerId,
+      rowEl,
+      itemId,
+      startX: e.clientX,
+      startY: e.clientY,
+      startTime: performance.now(),
+      movido: false,
+      longPressDisparado: false,
+      timerLongPress: null
+    };
+
+    estado.timerLongPress = setTimeout(() => {
+      if (estadoPressComprar !== estado || estado.movido) return;
+      estado.longPressDisparado = true;
+      bloquearClickComprarAte = Date.now() + 1000;
+      if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+        try { navigator.vibrate(22); } catch (err) {}
+      }
+      abrirPopoverAcaoComprar(rowEl, itemId);
+    }, 500);
+
+    estadoPressComprar = estado;
+  });
+
+  window.addEventListener('pointermove', (e) => {
+    if (!estadoPressComprar || estadoPressComprar.pointerId !== e.pointerId) return;
+    const dx = e.clientX - estadoPressComprar.startX;
+    const dy = e.clientY - estadoPressComprar.startY;
+    if (Math.hypot(dx, dy) > 12) {
+      estadoPressComprar.movido = true;
+      cancelarPressComprar();
+    }
+  }, { passive: true });
+
+  window.addEventListener('pointerup', (e) => {
+    if (!estadoPressComprar || estadoPressComprar.pointerId !== e.pointerId) return;
+    const estado = estadoPressComprar;
+    const duracao = performance.now() - estado.startTime;
+    if (estado.timerLongPress) clearTimeout(estado.timerLongPress);
+    if (estado.longPressDisparado || duracao > 400 || estado.movido) {
+      bloquearClickComprarAte = Date.now() + 550;
+    }
+    estadoPressComprar = null;
+  });
+
+  window.addEventListener('pointercancel', (e) => {
+    if (!estadoPressComprar || estadoPressComprar.pointerId !== e.pointerId) return;
+    cancelarPressComprar();
+  });
+
+  container.addEventListener('contextmenu', (e) => {
+    if (e.target.closest('.mcol-tr-item')) {
+      e.preventDefault();
+    }
+  });
+
+  document.addEventListener('pointerdown', (e) => {
+    if (!popoverAcaoComprarState.el) return;
+    if (e.target.closest('#popover-acao-comprar-lp')) return;
+    if (e.target.closest('#itens-lista-container')) return;
+    fecharPopoverAcaoComprar();
+  }, true);
+
+  window.addEventListener('scroll', () => {
+    if (popoverAcaoComprarState.el) fecharPopoverAcaoComprar();
+  }, { passive: true });
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && popoverAcaoComprarState.el) fecharPopoverAcaoComprar();
+  });
+}
+
 function atualizarBotaoDeletarLoteHeader() {
   const wrap = document.getElementById('wrap-modo-selecao-header');
   const check = document.getElementById('check-modo-selecao-header');
   const badgeQtd = document.getElementById('badge-qtd-selecao-header');
-  if (!wrap) return;
+  const btnRedefinir = document.getElementById('btn-redefinir-lista-header');
+  const btnAddCompras = document.getElementById('btn-despensa-add-compras');
+  const barraComprar = document.getElementById('comprar-barra-selecao-topo');
+  const txtComprarSel = document.getElementById('comprar-qtd-selecionados-txt');
+  const btnLimparCompras = document.getElementById('btn-limpar-compras-selecionadas');
+
+  const aba = (AppState && AppState.abaAtiva) || 'lista';
 
   if (AppState && Array.isArray(AppState.catalogo)) {
     const idsValidos = new Set(AppState.catalogo.map(p => String(p.id)));
     Array.from(itensSelecionadosExclusaoLote).forEach(id => {
-      if (!idsValidos.has(String(id))) {
-        itensSelecionadosExclusaoLote.delete(id);
-      }
+      if (!idsValidos.has(String(id))) itensSelecionadosExclusaoLote.delete(id);
+    });
+  }
+  if (AppState && Array.isArray(AppState.listaAtiva)) {
+    const idsListaValidos = new Set(AppState.listaAtiva.map(i => String(i.id)));
+    Array.from(itensSelecionadosComprar).forEach(id => {
+      if (!idsListaValidos.has(String(id))) itensSelecionadosComprar.delete(id);
     });
   }
 
-  const naDespensa = AppState && AppState.abaAtiva === 'despensa';
-  const qtd = itensSelecionadosExclusaoLote.size;
+  // Botão ícone Redefinir: apenas em Criar Lista (despensa)
+  if (btnRedefinir) {
+    btnRedefinir.style.display = (aba === 'despensa') ? 'inline-flex' : 'none';
+  }
 
-  if (naDespensa) {
-    wrap.style.display = 'inline-flex';
-    wrap.classList.toggle('ativo', modoSelecaoMultiplaDespensa);
-    wrap.classList.toggle('com-itens', qtd > 0);
+  // Botão Add compras em Criar Lista: só aparece depois de marcar o 1º card, desde que o checkbox esteja marcado
+  if (btnAddCompras) {
+    const mostrarAddCompras = (aba === 'despensa') && modoSelecaoMultiplaDespensa && itensSelecionadosExclusaoLote.size >= 1;
+    btnAddCompras.style.display = mostrarAddCompras ? 'inline-flex' : 'none';
+  }
+
+  if (aba === 'despensa') {
+    // Sai do modo seleção de Comprar se estava ativo
+    if (modoSelecaoMultiplaComprar) {
+      modoSelecaoMultiplaComprar = false;
+      itensSelecionadosComprar.clear();
+      const vLista = document.getElementById('view-lista');
+      if (vLista) vLista.classList.remove('modo-selecao-comprar-ativo');
+    }
+    if (barraComprar) barraComprar.style.display = 'none';
+    if (btnLimparCompras) btnLimparCompras.style.display = 'none';
+
+    const qtd = itensSelecionadosExclusaoLote.size;
+    if (wrap) {
+      wrap.style.display = 'inline-flex';
+      wrap.classList.toggle('ativo', modoSelecaoMultiplaDespensa);
+      wrap.classList.toggle('com-itens', qtd > 0);
+      wrap.title = modoSelecaoMultiplaDespensa
+        ? `${qtd} ${qtd === 1 ? 'card selecionado' : 'cards selecionados'} — clique em Add compras ou segure 0,5s para favoritar/deletar`
+        : 'Ativar seleção múltipla em Criar Lista';
+    }
     if (check) check.checked = !!modoSelecaoMultiplaDespensa;
     if (badgeQtd) {
       badgeQtd.textContent = String(qtd);
       badgeQtd.style.display = qtd > 0 ? 'inline-flex' : 'none';
     }
-    wrap.title = modoSelecaoMultiplaDespensa
-      ? (qtd > 0
-          ? `${qtd} ${qtd === 1 ? 'card selecionado' : 'cards selecionados'} — segure 0,5s em um card para favoritar ou deletar (desmarque para sair)`
-          : 'Modo seleção ativo: clique nos cards para selecionar um a um e segure 0,5s para favoritar ou deletar')
-      : 'Ativar seleção múltipla de cards em Montar Lista';
-  } else {
-    wrap.style.display = 'none';
-    wrap.classList.remove('ativo', 'com-itens');
+  } else if (aba === 'lista') {
+    // Sai do modo seleção de Criar Lista se estava ativo
     if (modoSelecaoMultiplaDespensa) {
       modoSelecaoMultiplaDespensa = false;
       itensSelecionadosExclusaoLote.clear();
       const vDespensa = document.getElementById('view-despensa');
       if (vDespensa) vDespensa.classList.remove('modo-selecao-multipla-ativo');
+    }
+
+    const qtd = itensSelecionadosComprar.size;
+    if (wrap) {
+      wrap.style.display = 'inline-flex';
+      wrap.classList.toggle('ativo', modoSelecaoMultiplaComprar);
+      wrap.classList.toggle('com-itens', qtd > 0);
+      wrap.title = modoSelecaoMultiplaComprar
+        ? `${qtd} ${qtd === 1 ? 'card selecionado' : 'cards selecionados'} em Comprar`
+        : 'Ativar seleção múltipla em Comprar';
+    }
+    if (check) check.checked = !!modoSelecaoMultiplaComprar;
+    if (badgeQtd) {
+      badgeQtd.textContent = String(qtd);
+      badgeQtd.style.display = qtd > 0 ? 'inline-flex' : 'none';
+    }
+
+    // Barra de seleção em Comprar: botão Limpar compras só aparece a partir do 2º card selecionado
+    if (barraComprar) {
+      barraComprar.style.display = (modoSelecaoMultiplaComprar && qtd >= 2) ? 'flex' : 'none';
+    }
+    if (txtComprarSel) {
+      txtComprarSel.textContent = `☑️ ${qtd} ${qtd === 1 ? 'item selecionado' : 'itens selecionados'}`;
+    }
+    if (btnLimparCompras) {
+      btnLimparCompras.style.display = (modoSelecaoMultiplaComprar && qtd >= 2) ? 'inline-flex' : 'none';
+    }
+  } else {
+    if (wrap) {
+      wrap.style.display = 'none';
+      wrap.classList.remove('ativo', 'com-itens');
+    }
+    if (barraComprar) barraComprar.style.display = 'none';
+    if (btnLimparCompras) btnLimparCompras.style.display = 'none';
+    if (modoSelecaoMultiplaDespensa) {
+      modoSelecaoMultiplaDespensa = false;
+      itensSelecionadosExclusaoLote.clear();
+      const vDespensa = document.getElementById('view-despensa');
+      if (vDespensa) vDespensa.classList.remove('modo-selecao-multipla-ativo');
+    }
+    if (modoSelecaoMultiplaComprar) {
+      modoSelecaoMultiplaComprar = false;
+      itensSelecionadosComprar.clear();
+      const vLista = document.getElementById('view-lista');
+      if (vLista) vLista.classList.remove('modo-selecao-comprar-ativo');
     }
     if (check) check.checked = false;
     if (badgeQtd) badgeQtd.style.display = 'none';
@@ -13233,6 +13908,8 @@ function mostrarNotificacaoToast(mensagem) {
                              mensagem.includes('⭐') ||
                              mensagem.includes('☆') ||
                              mensagem.includes('🛒') ||
+                             mensagem.includes('↺') ||
+                             mensagem.includes('🗑️') ||
                              mensagem.includes('Catálogo') ||
                              mensagem.includes('Montar Lista');
     if (!ehToastPermitido) {
