@@ -12749,5 +12749,533 @@ body.tema-escuro .btn-perfil-usuario-header .nome-perfil-header {
   margin-top: 15px !important;
 }
 
+/* ==========================================================================
+   MONTAR LISTA: LONG-PRESS 0,5s PARA FAVORITAR & GRAVAR CATÁLOGO LIMPO
+   ========================================================================== */
+
+/* Ocultar estrela fixa nos cards comuns de Montar Lista; manter visível apenas nos já favoritados */
+#view-despensa .item-card .btn-favorito-item:not(.ativo) {
+  display: none !important;
+}
+
+/* Evitar seleção de texto e menu nativo do navegador ao segurar o card em Montar Lista */
+#view-despensa .item-card {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+/* Feedback visual sutil enquanto segura o card para abrir o favorito */
+#view-despensa .item-card.card-segurando-favorito {
+  border-color: #F59E0B !important;
+  box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.28) !important;
+  transform: scale(0.99);
+  transition: transform 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease;
+}
+
+/* Destaque do card enquanto o ícone flutuante de favorito está aberto */
+#view-despensa .item-card.card-alvo-favorito-lp {
+  border-color: #F59E0B !important;
+  box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.45), 0 4px 12px rgba(245, 158, 11, 0.2) !important;
+}
+
+/* Popover flutuante do ícone de favorito (aberto ao segurar 0,5s) */
+.popover-favorito-longpress {
+  position: fixed;
+  z-index: 99995;
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  max-width: calc(100vw - 20px);
+  padding: 6px 8px;
+  border-radius: 16px;
+  background: #0F172A;
+  color: #FFFFFF;
+  border: 1.5px solid #F59E0B;
+  box-shadow: 0 10px 26px rgba(15, 23, 42, 0.42), 0 0 0 2px rgba(245, 158, 11, 0.22);
+  opacity: 0;
+  transform: translateY(6px) scale(0.92);
+  transition: opacity 0.14s ease, transform 0.16s cubic-bezier(0.22, 1, 0.36, 1);
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.popover-favorito-longpress.posicao-abaixo {
+  transform: translateY(-6px) scale(0.92);
+}
+
+.popover-favorito-longpress.visivel {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+}
+
+.btn-popover-favorito-acao {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  background: linear-gradient(135deg, rgba(245, 158, 11, 0.22), rgba(217, 119, 6, 0.12));
+  border: 1px solid rgba(245, 158, 11, 0.55);
+  color: #FEF3C7;
+  border-radius: 999px;
+  padding: 6px 12px;
+  font-size: 0.8rem;
+  font-weight: 800;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: transform 0.12s ease, background 0.15s ease;
+}
+
+.btn-popover-favorito-acao:hover,
+.btn-popover-favorito-acao:active {
+  background: linear-gradient(135deg, rgba(245, 158, 11, 0.38), rgba(217, 119, 6, 0.24));
+  transform: scale(1.03);
+}
+
+.btn-popover-favorito-acao.ativo {
+  background: linear-gradient(135deg, #F59E0B, #D97706);
+  color: #0F172A;
+  border-color: #FDE68A;
+}
+
+.btn-popover-favorito-acao.ativo svg {
+  stroke: #0F172A !important;
+  fill: #FEF3C7 !important;
+}
+
+.btn-popover-editar-acao {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: linear-gradient(135deg, rgba(16, 185, 129, 0.22), rgba(5, 150, 105, 0.12));
+  border: 1px solid rgba(16, 185, 129, 0.55);
+  color: #D1FAE5;
+  border-radius: 999px;
+  padding: 6px 12px;
+  font-size: 0.8rem;
+  font-weight: 800;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: transform 0.12s ease, background 0.15s ease;
+}
+
+.btn-popover-editar-acao:hover,
+.btn-popover-editar-acao:active {
+  background: linear-gradient(135deg, rgba(16, 185, 129, 0.38), rgba(5, 150, 105, 0.24));
+  transform: scale(1.03);
+}
+
+.btn-popover-deletar-acao {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: linear-gradient(135deg, rgba(239, 68, 68, 0.24), rgba(220, 38, 38, 0.14));
+  border: 1px solid rgba(248, 113, 113, 0.6);
+  color: #FEE2E2;
+  border-radius: 999px;
+  padding: 6px 12px;
+  font-size: 0.8rem;
+  font-weight: 800;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: transform 0.12s ease, background 0.15s ease;
+}
+
+.btn-popover-deletar-acao:hover,
+.btn-popover-deletar-acao:active {
+  background: linear-gradient(135deg, rgba(239, 68, 68, 0.42), rgba(220, 38, 38, 0.28));
+  transform: scale(1.03);
+}
+
+.btn-popover-compra-acao {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: linear-gradient(135deg, rgba(14, 165, 233, 0.28), rgba(2, 132, 199, 0.16));
+  border: 1px solid rgba(56, 189, 248, 0.65);
+  color: #E0F2FE;
+  border-radius: 999px;
+  padding: 6px 12px;
+  font-size: 0.8rem;
+  font-weight: 800;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: transform 0.12s ease, background 0.15s ease;
+}
+
+.btn-popover-compra-acao:hover,
+.btn-popover-compra-acao:active {
+  background: linear-gradient(135deg, rgba(14, 165, 233, 0.46), rgba(2, 132, 199, 0.3));
+  transform: scale(1.03);
+}
+
+.btn-popover-compra-acao.ativo {
+  background: linear-gradient(135deg, #0EA5E9, #0284C7);
+  color: #FFFFFF;
+  border-color: #7DD3FC;
+}
+
+/* Legenda (caption) dos botões do rodapé: +15% maior, sem caixa alta e em bold */
+.mobile-nav-label,
+.mobile-nav-btn .mobile-nav-label,
+.mobile-nav-btn:not(.ativo) .mobile-nav-label,
+[data-theme="dark"] .mobile-nav-btn:not(.ativo) .mobile-nav-label,
+body.tema-escuro .mobile-nav-btn:not(.ativo) .mobile-nav-label {
+  font-size: 0.65rem !important;
+  font-weight: 700 !important;
+  text-transform: none !important;
+  letter-spacing: -0.1px !important;
+}
+
+.mobile-nav-btn.ativo .mobile-nav-label,
+[data-theme="dark"] .mobile-nav-btn.ativo .mobile-nav-label,
+body.tema-escuro .mobile-nav-btn.ativo .mobile-nav-label {
+  font-size: 0.65rem !important;
+  font-weight: 800 !important;
+  text-transform: none !important;
+}
+
+/* Caixinha Checkbox de Seleção Múltipla no Cabeçalho (Montar Lista) */
+.wrap-modo-selecao-header {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 7px;
+  border-radius: 7px;
+  border: 1.5px solid rgba(148, 163, 184, 0.45);
+  background: rgba(148, 163, 184, 0.1);
+  cursor: pointer;
+  user-select: none;
+  flex-shrink: 0;
+  transition: all 0.15s ease;
+}
+
+.wrap-modo-selecao-header:hover {
+  border-color: #38BDF8;
+  background: rgba(56, 189, 248, 0.14);
+}
+
+.wrap-modo-selecao-header.ativo {
+  border-color: #38BDF8;
+  background: rgba(14, 165, 233, 0.22);
+  box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.22);
+}
+
+.check-modo-selecao-header {
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  accent-color: #0EA5E9;
+  cursor: pointer;
+}
+
+.badge-qtd-selecao-header {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: #0EA5E9;
+  color: #FFFFFF;
+  font-size: 0.7rem;
+  font-weight: 900;
+  line-height: 1;
+}
+
+/* Destaque claro dos cards selecionados no modo de seleção múltipla */
+#view-despensa.modo-selecao-multipla-ativo .item-card {
+  border-style: dashed !important;
+}
+
+#view-despensa .item-card.marcado-excluir-lote {
+  border-style: solid !important;
+  border-color: #0EA5E9 !important;
+  background: rgba(14, 165, 233, 0.14) !important;
+  box-shadow: 0 0 0 1.5px rgba(14, 165, 233, 0.4) !important;
+}
+
+[data-theme="dark"] #view-despensa .item-card.marcado-excluir-lote,
+body.tema-escuro #view-despensa .item-card.marcado-excluir-lote {
+  border-style: solid !important;
+  border-color: #38BDF8 !important;
+  background: rgba(14, 165, 233, 0.22) !important;
+  box-shadow: 0 0 0 1.5px rgba(56, 189, 248, 0.5) !important;
+}
+
+.btn-popover-favorito-fechar {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: none;
+  background: rgba(148, 163, 184, 0.22);
+  color: #E2E8F0;
+  font-size: 0.72rem;
+  font-weight: 800;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+}
+
+.btn-popover-favorito-fechar:hover {
+  background: rgba(239, 68, 68, 0.45);
+  color: #FFFFFF;
+}
+
+/* Barra compacta no topo de Montar Lista para gravar/acessar listas salvas (PC e Mobile) */
+.despensa-barra-catalogo-topo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 8px 6px 8px;
+  margin-bottom: 4px;
+}
+
+.despensa-catalogo-resumo-txt {
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: var(--text-muted, #64748B);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.btn-despensa-gravar-lista-padrao {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: linear-gradient(135deg, #0EA5E9, #0284C7);
+  color: #FFFFFF;
+  border: none;
+  border-radius: 8px;
+  padding: 5px 11px;
+  font-size: 0.74rem;
+  font-weight: 800;
+  cursor: pointer;
+  white-space: nowrap;
+  box-shadow: 0 2px 6px rgba(2, 132, 199, 0.28);
+  transition: transform 0.12s ease, filter 0.15s ease;
+}
+
+.btn-despensa-gravar-lista-padrao:hover {
+  filter: brightness(1.08);
+  transform: translateY(-1px);
+}
+
+.btn-despensa-gravar-lista-padrao:active {
+  transform: scale(0.97);
+}
+
+/* Seção de Gravar Catálogo Limpo dentro do modal de Presets */
+.secao-salvar-catalogo-montar {
+  border-color: rgba(14, 165, 233, 0.45) !important;
+  margin-bottom: 10px;
+}
+
+.badge-catalogo-limpo-qtd {
+  background: rgba(14, 165, 233, 0.16) !important;
+  color: #0284C7 !important;
+  border: 1px solid rgba(14, 165, 233, 0.35) !important;
+}
+
+[data-theme="dark"] .badge-catalogo-limpo-qtd,
+body.tema-escuro .badge-catalogo-limpo-qtd {
+  background: rgba(56, 189, 248, 0.18) !important;
+  color: #7DD3FC !important;
+}
+
+.btn-salvar-catalogo-montar {
+  background: linear-gradient(135deg, #0EA5E9, #0284C7);
+  color: #FFFFFF;
+  border: none;
+  border-radius: 8px;
+  padding: 7px 12px;
+  font-size: 0.76rem;
+  font-weight: 800;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: filter 0.15s ease, transform 0.12s ease;
+}
+
+.btn-salvar-catalogo-montar:hover {
+  filter: brightness(1.08);
+}
+
+.btn-salvar-catalogo-montar.gravado-sucesso {
+  background: linear-gradient(135deg, #10B981, #059669) !important;
+}
+
+.card-preset-catalogo-montar {
+  border-color: rgba(14, 165, 233, 0.5) !important;
+}
+
+.card-preset-sub-nuvem {
+  font-size: 0.68rem;
+  color: #38BDF8;
+  font-weight: 600;
+}
+
+.card-preset-sub-nuvem.sub-catalogo {
+  color: #10B981;
+}
+
+.btn-preset-restaurar-catalogo {
+  background: linear-gradient(135deg, #0EA5E9, #0284C7);
+  color: #FFFFFF;
+  border: none;
+  border-radius: 7px;
+  padding: 6px 10px;
+  font-size: 0.74rem;
+  font-weight: 800;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: filter 0.15s ease;
+}
+
+.btn-preset-restaurar-catalogo:hover {
+  filter: brightness(1.08);
+}
+
+/* ==========================================================================
+   SLIDER DESLIZANTE DE FONTE NO BOTÃO 'A' DO CABEÇALHO
+   ========================================================================== */
+.btn-fonte-slider-trigger {
+  min-width: 28px;
+  height: 28px;
+  padding: 0 7px !important;
+  border-radius: 7px !important;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  touch-action: none;
+  -webkit-touch-callout: none;
+}
+
+.btn-fonte-slider-trigger.slider-fonte-aberto {
+  background: rgba(99, 102, 241, 0.2) !important;
+  color: #6366F1 !important;
+  box-shadow: 0 0 0 1.5px rgba(99, 102, 241, 0.45) !important;
+}
+
+.popover-slider-fonte-header {
+  position: fixed;
+  z-index: 99996;
+  width: 230px;
+  max-width: calc(100vw - 20px);
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: #FFFFFF;
+  color: #0F172A;
+  border: 1.5px solid #CBD5E1;
+  box-shadow: 0 14px 34px rgba(15, 23, 42, 0.22);
+  opacity: 0;
+  transform: translateY(-6px) scale(0.95);
+  transition: opacity 0.14s ease, transform 0.16s cubic-bezier(0.22, 1, 0.36, 1);
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+[data-theme="dark"] .popover-slider-fonte-header,
+body.tema-escuro .popover-slider-fonte-header {
+  background: #0F172A;
+  color: #F8FAFC;
+  border-color: #334155;
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.55);
+}
+
+.popover-slider-fonte-header.visivel {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+}
+
+.popover-slider-fonte-topo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.popover-slider-fonte-titulo {
+  font-size: 0.72rem;
+  font-weight: 800;
+  color: #64748B;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+[data-theme="dark"] .popover-slider-fonte-titulo,
+body.tema-escuro .popover-slider-fonte-titulo {
+  color: #94A3B8;
+}
+
+.popover-slider-fonte-valor {
+  font-size: 0.72rem;
+  font-weight: 800;
+  color: #4F46E5;
+  background: rgba(79, 70, 229, 0.12);
+  padding: 2px 7px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+[data-theme="dark"] .popover-slider-fonte-valor,
+body.tema-escuro .popover-slider-fonte-valor {
+  color: #A5B4FC;
+  background: rgba(99, 102, 241, 0.22);
+}
+
+.popover-slider-fonte-linha {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.btn-slider-fonte-extremo {
+  background: transparent;
+  border: none;
+  color: #4F46E5;
+  font-weight: 900;
+  cursor: pointer;
+  padding: 2px 4px;
+  border-radius: 6px;
+  line-height: 1;
+  flex-shrink: 0;
+}
+
+.btn-slider-fonte-extremo.menor {
+  font-size: 0.8rem;
+}
+
+.btn-slider-fonte-extremo.maior {
+  font-size: 1.05rem;
+}
+
+[data-theme="dark"] .btn-slider-fonte-extremo,
+body.tema-escuro .btn-slider-fonte-extremo {
+  color: #A5B4FC;
+}
+
+.btn-slider-fonte-extremo:hover {
+  background: rgba(99, 102, 241, 0.15);
+}
+
+.input-slider-fonte-popover {
+  flex: 1;
+  min-width: 0;
+  height: 6px;
+  accent-color: #6366F1;
+  cursor: pointer;
+}
+
+
+
 
 

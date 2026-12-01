@@ -1032,6 +1032,7 @@ document.addEventListener('DOMContentLoaded', () => {
   atualizarContadorSidebarMontar();
   inicializarEscalaFonteMontar();
   inicializarSwipeDeleteMobile();
+  inicializarLongPressFavoritoDespensa();
   atualizarAlturaPainelCongeladoCSS();
   window.addEventListener('resize', atualizarAlturaPainelCongeladoCSS);
   window.addEventListener('orientationchange', atualizarAlturaPainelCongeladoCSS);
@@ -6223,9 +6224,15 @@ function atualizarVisualBotaoOrdemAlfabetica() {
 function renderizarDespensa() {
   const container = document.getElementById('despensa-grid-container');
   if (!container) return;
+  if (typeof fecharPopoverFavoritoLongPress === 'function') {
+    fecharPopoverFavoritoLongPress();
+  }
   container.innerHTML = '';
 
   atualizarAbasCategoriasInteligente();
+  if (typeof atualizarContadorCatalogoLimpoDespensa === 'function') {
+    atualizarContadorCatalogoLimpoDespensa();
+  }
 
   const badgeTotal = document.getElementById('despensa-contador-badge');
 
@@ -6355,14 +6362,15 @@ function alternarFiltroFavoritosCategoria(categoria, event) {
         const isDespensaPendente = (String(despensaPendenteDesmarcarId) === String(prod.id));
         const classeNaLista = estaNaLista ? 'na-lista-montar' : '';
         const classePendenteDesp = isDespensaPendente ? 'pendente-desmarcar' : '';
-        const marcadoExcluirLote = isAdmin && typeof itensSelecionadosExclusaoLote !== 'undefined' && itensSelecionadosExclusaoLote.has(String(prod.id));
+        const marcadoExcluirLote = typeof itensSelecionadosExclusaoLote !== 'undefined' && itensSelecionadosExclusaoLote.has(String(prod.id));
         const classeMarcadoLote = marcadoExcluirLote ? 'marcado-excluir-lote' : '';
 
         htmlItens += `
           <div class="item-card ${classeNaLista} ${classePendenteDesp} ${classeMarcadoLote}" id="card-despensa-${prod.id}"
-               onclick="alternarItemDespensaEmTempoReal('${prod.id}', event)"
-               oncontextmenu="event.preventDefault(); abrirModalEditarNomeDespensa('${prod.id}', event);"
-               title="${estaNaLista ? 'Na Lista de Compra (Clique para desmarcar)' : 'Clique para marcar e adicionar à Lista de Compra'} • Botão direito para editar"
+               data-prod-id="${prod.id}"
+               onclick="aoClicarCardDespensa('${prod.id}', event)"
+               oncontextmenu="aoAbrirMenuContextoCardDespensa('${prod.id}', event)"
+               title="${estaNaLista ? 'Na Lista de Compra (Toque rápido para desmarcar)' : 'Toque rápido (até 0,4s) para adicionar'} • Segure 0,5s para favoritar"
                style="cursor: pointer;">
 
             <!-- Coluna de Quantidade editável na frente do nome -->
@@ -6490,6 +6498,489 @@ function alternarFavoritoItem(produtoId, event) {
   const nomeProd = (prod && prod.nome) || (itemLista && itemLista.nome) || 'Produto';
   const nomeReduz = (typeof obterNomeResumido === 'function') ? obterNomeResumido(nomeProd) : nomeProd;
   mostrarNotificacaoToast(novoStatus ? `⭐ "${nomeReduz}" favoritado!` : `☆ "${nomeReduz}" removido dos favoritos.`);
+}
+
+// =========================================================================
+// MONTAR LISTA: SEGURAR 0,5s ABRE ÍCONE FAVORITO | CLIQUE ATÉ 0,4s ADICIONA
+// =========================================================================
+const DESPENSA_MAX_CLICK_MS = 400;
+const DESPENSA_LONG_PRESS_FAV_MS = 500;
+
+let estadoPressDespensa = null;
+let bloquearClickDespensaAte = 0;
+let ultimoPointerTouchDespensaTs = 0;
+let popoverFavoritoLongPressState = { el: null, cardEl: null, prodId: null };
+
+function fecharPopoverFavoritoLongPress() {
+  if (popoverFavoritoLongPressState.el) {
+    popoverFavoritoLongPressState.el.remove();
+    popoverFavoritoLongPressState.el = null;
+  }
+  if (popoverFavoritoLongPressState.cardEl) {
+    popoverFavoritoLongPressState.cardEl.classList.remove('card-alvo-favorito-lp');
+    popoverFavoritoLongPressState.cardEl = null;
+  }
+  popoverFavoritoLongPressState.prodId = null;
+}
+
+function executarFavoritoLongPress(prodId, event) {
+  if (event) {
+    event.stopPropagation();
+    event.preventDefault();
+  }
+  bloquearClickDespensaAte = Date.now() + 450;
+  alternarFavoritoItem(prodId, event);
+  fecharPopoverFavoritoLongPress();
+}
+
+function executarEditarLongPress(prodId, event) {
+  if (event) {
+    event.stopPropagation();
+    event.preventDefault();
+  }
+  bloquearClickDespensaAte = Date.now() + 450;
+  fecharPopoverFavoritoLongPress();
+  abrirModalEditarNomeDespensa(prodId, event);
+}
+
+function executarFavoritoLoteLongPress(idsAlvo, novoStatus, event) {
+  if (event) {
+    event.stopPropagation();
+    event.preventDefault();
+  }
+  bloquearClickDespensaAte = Date.now() + 450;
+  fecharPopoverFavoritoLongPress();
+
+  if (!Array.isArray(idsAlvo) || idsAlvo.length === 0) return;
+
+  let alterados = 0;
+  idsAlvo.forEach(rawId => {
+    const idStr = String(rawId);
+    const prod = AppState.catalogo.find(p => String(p.id) === idStr);
+    const itemLista = AppState.listaAtiva.find(p => String(p.id) === idStr || String(p.catalogoId) === idStr);
+    if (prod) {
+      prod.favorito = !!novoStatus;
+      alterados++;
+    }
+    if (itemLista) {
+      itemLista.favorito = !!novoStatus;
+    }
+
+    [`btn-fav-despensa-${idStr}`, `btn-fav-lista-${idStr}`].forEach(idBtn => {
+      const btnFav = document.getElementById(idBtn);
+      if (btnFav) {
+        btnFav.classList.toggle('ativo', !!novoStatus);
+        btnFav.title = novoStatus ? 'Remover dos favoritos' : 'Tornar favorito';
+        const svg = btnFav.querySelector('svg');
+        if (svg) {
+          svg.setAttribute('fill', novoStatus ? '#F59E0B' : 'none');
+          svg.setAttribute('stroke', novoStatus ? '#D97706' : '#94A3B8');
+        }
+      }
+    });
+  });
+
+  salvarEstado(true);
+  alternarModoSelecaoMultiplaDespensa(false);
+
+  if (categoriaAtivaDespensa === 'favoritos' || AppState.filtroCategoria === 'favoritos') {
+    renderizarDespensa();
+    if (AppState.abaAtiva === 'lista') renderizarListaCompras();
+  }
+
+  const label = alterados === 1 ? '1 produto' : `${alterados} produtos`;
+  mostrarNotificacaoToast(novoStatus ? `⭐ ${label} favoritado${alterados === 1 ? '' : 's'}!` : `☆ ${label} removido${alterados === 1 ? '' : 's'} dos favoritos.`);
+}
+
+function executarDeletarLoteLongPress(event) {
+  if (event) {
+    event.stopPropagation();
+    event.preventDefault();
+  }
+  bloquearClickDespensaAte = Date.now() + 450;
+  fecharPopoverFavoritoLongPress();
+  excluirItensSelecionadosLoteDespensa();
+}
+
+function executarAdicionarCompraLongPress(idsAlvo, adicionar, event) {
+  if (event) {
+    event.stopPropagation();
+    event.preventDefault();
+  }
+  bloquearClickDespensaAte = Date.now() + 450;
+  fecharPopoverFavoritoLongPress();
+
+  if (!Array.isArray(idsAlvo) || idsAlvo.length === 0) return;
+
+  const nomesAlterados = [];
+  idsAlvo.forEach(rawId => {
+    const prod = AppState.catalogo.find(p => String(p.id) === String(rawId));
+    if (!prod) return;
+
+    if (adicionar) {
+      if (!prod.selecionado) {
+        prod.selecionado = true;
+        prod.comprado = false;
+        prod.precoRegistradoMercado = 0;
+        prod.adicionadoPor = AppState.usuarioAtivo || 'Irandy';
+        prod.adicionadoEm = Date.now();
+        prod.novoPedidoCasa = true;
+        const chaveIcone = prod.icone || detectarChaveIcone(prod.nome);
+        const precoPadrao = prod.precoMedioDF || (prod.ultimoPreco > 0 ? prod.ultimoPreco : (COTACOES_DF[chaveIcone] ? COTACOES_DF[chaveIcone].atacadao : 10.0));
+        if (!prod.preco) prod.preco = precoPadrao;
+        if (!prod.ultimoPreco) prod.ultimoPreco = precoPadrao;
+        if (!prod.qtde) prod.qtde = 1;
+        registrarTimestampModificacaoItem(prod.id);
+        nomesAlterados.push(prod.nome);
+      }
+    } else {
+      if (prod.selecionado) {
+        prod.selecionado = false;
+        prod.comprado = false;
+        prod.novoPedidoCasa = false;
+        registrarTimestampModificacaoItem(prod.id);
+        nomesAlterados.push(prod.nome);
+      }
+    }
+  });
+
+  if (nomesAlterados.length > 0) {
+    sincronizarListaAtivaComCatalogo();
+    registrarEventoSincronizacao(adicionar ? 'adicionado' : 'desistiu', nomesAlterados);
+    salvarEstado(true);
+  }
+
+  if (modoSelecaoMultiplaDespensa) {
+    alternarModoSelecaoMultiplaDespensa(false);
+  }
+
+  renderizarDespensa();
+  renderizarListaCompras();
+  atualizarCardResumo();
+  atualizarContadorSidebarMontar();
+
+  const qtd = nomesAlterados.length || idsAlvo.length;
+  const label = qtd === 1 ? '1 produto' : `${qtd} produtos`;
+  mostrarNotificacaoToast(adicionar
+    ? `🛒 ${label} adicionado${qtd === 1 ? '' : 's'} à compra!`
+    : `🛒 ${label} removido${qtd === 1 ? '' : 's'} da compra.`);
+}
+
+function abrirIconeFavoritoLongPress(cardEl, prodId) {
+  fecharPopoverFavoritoLongPress();
+  if (!cardEl || !prodId) return;
+
+  const prod = AppState.catalogo.find(p => String(p.id) === String(prodId));
+  if (!prod) return;
+
+  const isAdmin = ehUsuarioAdmin();
+  const emModoMultiplo = !!modoSelecaoMultiplaDespensa;
+
+  // No modo de seleção múltipla, garante que haja pelo menos 1 item selecionado
+  if (emModoMultiplo && itensSelecionadosExclusaoLote.size === 0) {
+    alternarSelecaoLoteExclusaoDespensa(prodId, null);
+  }
+
+  const idsAlvo = emModoMultiplo ? Array.from(itensSelecionadosExclusaoLote) : [String(prodId)];
+  const qtdAlvo = idsAlvo.length;
+  const maisDeUmSelecionado = emModoMultiplo && qtdAlvo > 1;
+
+  const todosJaFavoritos = idsAlvo.every(id => {
+    const p = AppState.catalogo.find(c => String(c.id) === String(id));
+    return p && !!p.favorito;
+  });
+
+  const todosJaNaCompra = idsAlvo.every(id => {
+    const p = AppState.catalogo.find(c => String(c.id) === String(id));
+    return p && !!p.selecionado;
+  });
+
+  cardEl.classList.add('card-alvo-favorito-lp');
+
+  const sufixoQtd = emModoMultiplo && qtdAlvo > 1 ? ` (${qtdAlvo})` : '';
+  const textoFav = todosJaFavoritos ? `Desfavoritar${sufixoQtd}` : `Favoritar${sufixoQtd}`;
+  const textoCompra = todosJaNaCompra ? `Remover da compra${sufixoQtd}` : `Adicionar à compra${sufixoQtd}`;
+
+  const popover = document.createElement('div');
+  popover.id = 'popover-favorito-longpress';
+  popover.className = `popover-favorito-longpress ${todosJaFavoritos ? 'ja-favorito' : ''}`;
+  popover.innerHTML = `
+    <button type="button" class="btn-popover-compra-acao ${todosJaNaCompra ? 'ativo' : ''}"
+            title="${todosJaNaCompra ? 'Remover da lista de compras' : 'Adicionar à lista de compras'}">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="9" cy="21" r="1"></circle>
+        <circle cx="20" cy="21" r="1"></circle>
+        <path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"></path>
+      </svg>
+      <span>${textoCompra}</span>
+    </button>
+    <button type="button" class="btn-popover-favorito-acao ${todosJaFavoritos ? 'ativo' : ''}"
+            title="${todosJaFavoritos ? 'Remover dos favoritos' : 'Tornar favorito'}">
+      <svg width="17" height="17" viewBox="0 0 24 24" fill="${todosJaFavoritos ? '#F59E0B' : 'none'}" stroke="${todosJaFavoritos ? '#D97706' : '#F59E0B'}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+        <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon>
+      </svg>
+      <span>${textoFav}</span>
+    </button>
+    ${!maisDeUmSelecionado ? `
+      <button type="button" class="btn-popover-editar-acao" title="Editar produto e categoria">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#10B981" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 20h9"></path>
+          <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path>
+        </svg>
+        <span>Editar</span>
+      </button>
+    ` : ''}
+    ${emModoMultiplo && isAdmin ? `
+      <button type="button" class="btn-popover-deletar-acao" title="Deletar ${qtdAlvo === 1 ? 'este produto' : 'todos os ' + qtdAlvo + ' produtos selecionados'} do catálogo">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#F87171" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <polyline points="3 6 5 6 21 6"></polyline>
+          <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
+        </svg>
+        <span>Deletar${sufixoQtd}</span>
+      </button>
+    ` : ''}
+    <button type="button" class="btn-popover-favorito-fechar" title="Fechar">✕</button>
+  `;
+
+  popover.addEventListener('pointerdown', (e) => {
+    e.stopPropagation();
+  });
+
+  const btnCompra = popover.querySelector('.btn-popover-compra-acao');
+  if (btnCompra) {
+    btnCompra.addEventListener('click', (e) => {
+      executarAdicionarCompraLongPress(idsAlvo, !todosJaNaCompra, e);
+    });
+  }
+  const btnAcao = popover.querySelector('.btn-popover-favorito-acao');
+  if (btnAcao) {
+    btnAcao.addEventListener('click', (e) => {
+      if (emModoMultiplo) {
+        executarFavoritoLoteLongPress(idsAlvo, !todosJaFavoritos, e);
+      } else {
+        executarFavoritoLongPress(prodId, e);
+      }
+    });
+  }
+  const btnEditar = popover.querySelector('.btn-popover-editar-acao');
+  if (btnEditar) {
+    btnEditar.addEventListener('click', (e) => {
+      const idEditar = idsAlvo[0] || prodId;
+      if (emModoMultiplo) alternarModoSelecaoMultiplaDespensa(false);
+      executarEditarLongPress(idEditar, e);
+    });
+  }
+  const btnDeletar = popover.querySelector('.btn-popover-deletar-acao');
+  if (btnDeletar) {
+    btnDeletar.addEventListener('click', (e) => executarDeletarLoteLongPress(e));
+  }
+  const btnFechar = popover.querySelector('.btn-popover-favorito-fechar');
+  if (btnFechar) {
+    btnFechar.addEventListener('click', (e) => {
+      e.stopPropagation();
+      e.preventDefault();
+      bloquearClickDespensaAte = Date.now() + 350;
+      fecharPopoverFavoritoLongPress();
+    });
+  }
+
+  document.body.appendChild(popover);
+
+  // Posiciona o ícone flutuante centralizado acima do card (ou abaixo se estiver muito no topo)
+  const rect = cardEl.getBoundingClientRect();
+  const popRect = popover.getBoundingClientRect();
+  const margem = 10;
+  let left = rect.left + (rect.width / 2) - (popRect.width / 2);
+  left = Math.max(margem, Math.min(left, window.innerWidth - popRect.width - margem));
+
+  let top = rect.top - popRect.height - 8;
+  if (top < 64) {
+    top = rect.bottom + 8;
+    popover.classList.add('posicao-abaixo');
+  }
+
+  popover.style.left = `${Math.round(left)}px`;
+  popover.style.top = `${Math.round(top)}px`;
+
+  requestAnimationFrame(() => {
+    popover.classList.add('visivel');
+  });
+
+  popoverFavoritoLongPressState = { el: popover, cardEl, prodId };
+}
+
+function aoClicarCardDespensa(produtoId, event) {
+  if (houveArrastoRecente) return;
+  if (Date.now() < bloquearClickDespensaAte) {
+    if (event) {
+      event.preventDefault();
+      event.stopPropagation();
+    }
+    return;
+  }
+  if (popoverFavoritoLongPressState.el) {
+    fecharPopoverFavoritoLongPress();
+    if (event) {
+      event.preventDefault();
+      event.stopPropagation();
+    }
+    return;
+  }
+  if (modoSelecaoMultiplaDespensa) {
+    if (event) event.stopPropagation();
+    alternarSelecaoLoteExclusaoDespensa(produtoId, null);
+    return;
+  }
+  alternarItemDespensaEmTempoReal(produtoId, event);
+}
+
+function aoAbrirMenuContextoCardDespensa(produtoId, event) {
+  if (event) event.preventDefault();
+  const ehTouchRecente = (Date.now() - ultimoPointerTouchDespensaTs) < 1800;
+  if (ehTouchRecente || (estadoPressDespensa && estadoPressDespensa.ativo)) {
+    return;
+  }
+  abrirModalEditarNomeDespensa(produtoId, event);
+}
+
+function inicializarLongPressFavoritoDespensa() {
+  const container = document.getElementById('despensa-grid-container');
+  if (!container || container._longPressFavoritoInit) return;
+  container._longPressFavoritoInit = true;
+
+  const seletoresIgnorados = 'button, input, select, a, .contador-qtde, .btn-favorito-item, .btn-editar-despensa, .btn-excluir-despensa-admin, .check-lote-excluir-admin, .popover-favorito-longpress';
+
+  function cancelarPressAtual(bloquearClickSeNecessario) {
+    if (!estadoPressDespensa) return;
+    if (estadoPressDespensa.timerLongPress) {
+      clearTimeout(estadoPressDespensa.timerLongPress);
+      estadoPressDespensa.timerLongPress = null;
+    }
+    if (estadoPressDespensa.timerVisual) {
+      clearTimeout(estadoPressDespensa.timerVisual);
+      estadoPressDespensa.timerVisual = null;
+    }
+    if (estadoPressDespensa.cardEl) {
+      estadoPressDespensa.cardEl.classList.remove('card-segurando-favorito');
+    }
+    if (bloquearClickSeNecessario) {
+      bloquearClickDespensaAte = Date.now() + 500;
+    }
+    estadoPressDespensa = null;
+  }
+
+  container.addEventListener('pointerdown', (e) => {
+    if (e.pointerType === 'touch') {
+      ultimoPointerTouchDespensaTs = Date.now();
+    }
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    if (e.target.closest(seletoresIgnorados)) return;
+
+    // Se já houver um popover de favorito aberto, fechar ao tocar fora e não acionar o card
+    if (popoverFavoritoLongPressState.el) {
+      fecharPopoverFavoritoLongPress();
+      bloquearClickDespensaAte = Date.now() + 450;
+      return;
+    }
+
+    const cardEl = e.target.closest('.item-card');
+    if (!cardEl) return;
+    const prodId = cardEl.getAttribute('data-prod-id') || (cardEl.id ? cardEl.id.replace('card-despensa-', '') : null);
+    if (!prodId) return;
+
+    cancelarPressAtual(false);
+
+    const estado = {
+      ativo: true,
+      pointerId: e.pointerId,
+      cardEl,
+      prodId,
+      startX: e.clientX,
+      startY: e.clientY,
+      startTime: performance.now(),
+      movido: false,
+      longPressDisparado: false,
+      timerVisual: null,
+      timerLongPress: null
+    };
+
+    // Feedback sutil após 180ms segurando (sem piscar em cliques rápidos)
+    estado.timerVisual = setTimeout(() => {
+      if (estadoPressDespensa === estado && !estado.movido && !estado.longPressDisparado) {
+        cardEl.classList.add('card-segurando-favorito');
+      }
+    }, 180);
+
+    // 0,5s segurando -> abre o ícone para tornar favorito imediatamente
+    estado.timerLongPress = setTimeout(() => {
+      if (estadoPressDespensa !== estado || estado.movido) return;
+      estado.longPressDisparado = true;
+      cardEl.classList.remove('card-segurando-favorito');
+      bloquearClickDespensaAte = Date.now() + 1000;
+      if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+        try { navigator.vibrate(22); } catch (err) {}
+      }
+      abrirIconeFavoritoLongPress(cardEl, prodId);
+    }, DESPENSA_LONG_PRESS_FAV_MS);
+
+    estadoPressDespensa = estado;
+  });
+
+  window.addEventListener('pointermove', (e) => {
+    if (!estadoPressDespensa || estadoPressDespensa.pointerId !== e.pointerId) return;
+    const dx = e.clientX - estadoPressDespensa.startX;
+    const dy = e.clientY - estadoPressDespensa.startY;
+    if (Math.hypot(dx, dy) > 12) {
+      estadoPressDespensa.movido = true;
+      cancelarPressAtual(false);
+    }
+  }, { passive: true });
+
+  function aoSoltarPointer(e) {
+    if (!estadoPressDespensa || estadoPressDespensa.pointerId !== e.pointerId) return;
+    const estado = estadoPressDespensa;
+    const duracaoMs = performance.now() - estado.startTime;
+
+    if (estado.timerLongPress) clearTimeout(estado.timerLongPress);
+    if (estado.timerVisual) clearTimeout(estado.timerVisual);
+    if (estado.cardEl) estado.cardEl.classList.remove('card-segurando-favorito');
+
+    // Regra exata:
+    // - Se abriu o favorito (>= 0,5s): tirou o dedo -> NÃO adiciona
+    // - Se segurou mais que 0,4s (> 400ms): NÃO adiciona
+    // - Só adiciona se segurou no máximo 0,4s (<= 400ms) e não arrastou
+    if (estado.longPressDisparado || duracaoMs > DESPENSA_MAX_CLICK_MS || estado.movido) {
+      bloquearClickDespensaAte = Date.now() + 550;
+    }
+
+    estadoPressDespensa = null;
+  }
+
+  window.addEventListener('pointerup', aoSoltarPointer);
+  window.addEventListener('pointercancel', (e) => {
+    if (!estadoPressDespensa || estadoPressDespensa.pointerId !== e.pointerId) return;
+    cancelarPressAtual(false);
+  });
+
+  // Fechar popover ao tocar fora, rolar ou apertar ESC
+  document.addEventListener('pointerdown', (e) => {
+    if (!popoverFavoritoLongPressState.el) return;
+    if (e.target.closest('#popover-favorito-longpress')) return;
+    if (e.target.closest('#despensa-grid-container')) return; // já tratado acima
+    fecharPopoverFavoritoLongPress();
+  }, true);
+
+  window.addEventListener('scroll', () => {
+    if (popoverFavoritoLongPressState.el) {
+      fecharPopoverFavoritoLongPress();
+    }
+  }, { passive: true });
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && popoverFavoritoLongPressState.el) {
+      fecharPopoverFavoritoLongPress();
+    }
+  });
 }
 
 let despensaPendenteDesmarcarId = null;
@@ -8444,6 +8935,231 @@ function inicializarEscalaFonteCards() {
     }
   }
   aplicarEscalaFonteCards(false);
+  inicializarControleDeslizanteFonteA();
+}
+
+function definirIndiceFonteCards(novoIndice, mostrarToast = false) {
+  const idxClamped = Math.max(0, Math.min(ESCALAS_FONTE_CARDS.length - 1, parseInt(novoIndice, 10)));
+  if (isNaN(idxClamped)) return;
+  if (idxClamped === indiceFonteCards && !mostrarToast) {
+    atualizarVisualPopoverSliderFonte();
+    return;
+  }
+  indiceFonteCards = idxClamped;
+  aplicarEscalaFonteCards(mostrarToast);
+  atualizarVisualPopoverSliderFonte();
+}
+
+let popoverSliderFonteState = { el: null, triggerEl: null, timerAutoFechar: null };
+
+function fecharPopoverSliderFonte() {
+  if (popoverSliderFonteState.timerAutoFechar) {
+    clearTimeout(popoverSliderFonteState.timerAutoFechar);
+    popoverSliderFonteState.timerAutoFechar = null;
+  }
+  if (popoverSliderFonteState.el) {
+    popoverSliderFonteState.el.remove();
+    popoverSliderFonteState.el = null;
+  }
+  if (popoverSliderFonteState.triggerEl) {
+    popoverSliderFonteState.triggerEl.classList.remove('slider-fonte-aberto');
+    popoverSliderFonteState.triggerEl = null;
+  }
+}
+
+function atualizarVisualPopoverSliderFonte() {
+  if (!popoverSliderFonteState.el) return;
+  const inputRange = popoverSliderFonteState.el.querySelector('#input-slider-fonte-popover');
+  const labelEl = popoverSliderFonteState.el.querySelector('#label-slider-fonte-popover');
+  if (inputRange) inputRange.value = String(indiceFonteCards);
+  if (labelEl) {
+    const esc = ESCALAS_FONTE_CARDS[indiceFonteCards] || ESCALAS_FONTE_CARDS[2];
+    labelEl.textContent = esc.label;
+  }
+}
+
+function abrirPopoverSliderFonte(triggerEl) {
+  if (!triggerEl) return;
+  if (popoverSliderFonteState.el && popoverSliderFonteState.triggerEl === triggerEl) {
+    atualizarVisualPopoverSliderFonte();
+    return;
+  }
+  fecharPopoverSliderFonte();
+
+  const escalaAtual = ESCALAS_FONTE_CARDS[indiceFonteCards] || ESCALAS_FONTE_CARDS[2];
+  const popover = document.createElement('div');
+  popover.id = 'popover-slider-fonte-header';
+  popover.className = 'popover-slider-fonte-header';
+  popover.innerHTML = `
+    <div class="popover-slider-fonte-topo">
+      <span class="popover-slider-fonte-titulo">Tamanho da fonte</span>
+      <span id="label-slider-fonte-popover" class="popover-slider-fonte-valor">${escapeHtml(escalaAtual.label)}</span>
+    </div>
+    <div class="popover-slider-fonte-linha">
+      <button type="button" class="btn-slider-fonte-extremo menor" title="Diminuir fonte">a</button>
+      <input type="range" id="input-slider-fonte-popover" class="input-slider-fonte-popover"
+             min="0" max="${ESCALAS_FONTE_CARDS.length - 1}" step="1" value="${indiceFonteCards}">
+      <button type="button" class="btn-slider-fonte-extremo maior" title="Aumentar fonte">A</button>
+    </div>
+  `;
+
+  popover.addEventListener('pointerdown', (e) => {
+    e.stopPropagation();
+    if (popoverSliderFonteState.timerAutoFechar) {
+      clearTimeout(popoverSliderFonteState.timerAutoFechar);
+      popoverSliderFonteState.timerAutoFechar = null;
+    }
+  });
+
+  const inputRange = popover.querySelector('#input-slider-fonte-popover');
+  if (inputRange) {
+    inputRange.addEventListener('input', (e) => {
+      definirIndiceFonteCards(e.target.value, false);
+    });
+  }
+
+  const btnMenor = popover.querySelector('.btn-slider-fonte-extremo.menor');
+  if (btnMenor) {
+    btnMenor.addEventListener('click', (e) => {
+      e.stopPropagation();
+      definirIndiceFonteCards(indiceFonteCards - 1, false);
+    });
+  }
+
+  const btnMaior = popover.querySelector('.btn-slider-fonte-extremo.maior');
+  if (btnMaior) {
+    btnMaior.addEventListener('click', (e) => {
+      e.stopPropagation();
+      definirIndiceFonteCards(indiceFonteCards + 1, false);
+    });
+  }
+
+  document.body.appendChild(popover);
+
+  // Posiciona logo abaixo do botão A, sempre respeitando as bordas da tela
+  const rect = triggerEl.getBoundingClientRect();
+  const popRect = popover.getBoundingClientRect();
+  const margem = 10;
+  let left = rect.left + (rect.width / 2) - (popRect.width / 2);
+  left = Math.max(margem, Math.min(left, window.innerWidth - popRect.width - margem));
+  let top = rect.bottom + 8;
+  if (top + popRect.height > window.innerHeight - margem) {
+    top = Math.max(margem, rect.top - popRect.height - 8);
+  }
+
+  popover.style.left = `${Math.round(left)}px`;
+  popover.style.top = `${Math.round(top)}px`;
+
+  triggerEl.classList.add('slider-fonte-aberto');
+  requestAnimationFrame(() => popover.classList.add('visivel'));
+
+  popoverSliderFonteState = { el: popover, triggerEl, timerAutoFechar: null };
+}
+
+function inicializarControleDeslizanteFonteA() {
+  if (window._controleDeslizanteFonteAInit) return;
+  window._controleDeslizanteFonteAInit = true;
+
+  let pressFonte = null;
+
+  document.addEventListener('pointerdown', (e) => {
+    const trigger = e.target.closest('.btn-fonte-slider-trigger');
+    if (trigger) {
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      e.preventDefault();
+      e.stopPropagation();
+
+      const jaEstavaAberto = !!(popoverSliderFonteState.el && popoverSliderFonteState.triggerEl === trigger);
+      if (popoverSliderFonteState.timerAutoFechar) {
+        clearTimeout(popoverSliderFonteState.timerAutoFechar);
+        popoverSliderFonteState.timerAutoFechar = null;
+      }
+
+      pressFonte = {
+        pointerId: e.pointerId,
+        trigger,
+        startX: e.clientX,
+        startIndice: indiceFonteCards,
+        jaEstavaAberto,
+        abriuNoHold: false,
+        arrastou: false,
+        timerHold: null
+      };
+
+      // Ao segurar (~180ms), abre o slider horizontal imediatamente
+      pressFonte.timerHold = setTimeout(() => {
+        if (!pressFonte || pressFonte.pointerId !== e.pointerId) return;
+        pressFonte.abriuNoHold = true;
+        abrirPopoverSliderFonte(trigger);
+        if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+          try { navigator.vibrate(15); } catch (err) {}
+        }
+      }, 180);
+      return;
+    }
+
+    // Fechar slider ao tocar/clicar fora dele
+    if (popoverSliderFonteState.el && !e.target.closest('#popover-slider-fonte-header')) {
+      fecharPopoverSliderFonte();
+    }
+  });
+
+  window.addEventListener('pointermove', (e) => {
+    if (!pressFonte || pressFonte.pointerId !== e.pointerId) return;
+    const dx = e.clientX - pressFonte.startX;
+    if (!pressFonte.arrastou && Math.abs(dx) > 6) {
+      pressFonte.arrastou = true;
+      if (pressFonte.timerHold) {
+        clearTimeout(pressFonte.timerHold);
+        pressFonte.timerHold = null;
+      }
+      abrirPopoverSliderFonte(pressFonte.trigger);
+    }
+
+    if (pressFonte.arrastou) {
+      // Arrastar para a direita aumenta, para a esquerda diminui (26px por nível)
+      const deltaNiveis = Math.round(dx / 26);
+      const novoIdx = Math.max(0, Math.min(ESCALAS_FONTE_CARDS.length - 1, pressFonte.startIndice + deltaNiveis));
+      definirIndiceFonteCards(novoIdx, false);
+    }
+  }, { passive: true });
+
+  function finalizarPressFonte(e) {
+    if (!pressFonte || pressFonte.pointerId !== e.pointerId) return;
+    const estado = pressFonte;
+    if (estado.timerHold) clearTimeout(estado.timerHold);
+    pressFonte = null;
+
+    if (estado.arrastou) {
+      // Usuário segurou e já arrastou para escolher: fecha suavemente após mostrar o nível
+      popoverSliderFonteState.timerAutoFechar = setTimeout(() => {
+        fecharPopoverSliderFonte();
+      }, 450);
+    } else if (estado.abriuNoHold) {
+      // Segurou para abrir o slider e soltou: mantém aberto para puxar a bolinha para esq/dir
+      abrirPopoverSliderFonte(estado.trigger);
+    } else {
+      // Toque rápido no A: alterna abrir/fechar o slider
+      if (estado.jaEstavaAberto) {
+        fecharPopoverSliderFonte();
+      } else {
+        abrirPopoverSliderFonte(estado.trigger);
+      }
+    }
+  }
+
+  window.addEventListener('pointerup', finalizarPressFonte);
+  window.addEventListener('pointercancel', (e) => {
+    if (!pressFonte || pressFonte.pointerId !== e.pointerId) return;
+    if (pressFonte.timerHold) clearTimeout(pressFonte.timerHold);
+    pressFonte = null;
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && popoverSliderFonteState.el) {
+      fecharPopoverSliderFonte();
+    }
+  });
 }
 
 function aplicarEscalaFonteCards(mostrarToast = false) {
@@ -8746,11 +9462,32 @@ function inicializarSwipeDeleteMobile() {
   );
 }
 
-// Seleção Múltipla em Lote para Exclusão do Catálogo (Exclusivo Admin Irandy)
+// Seleção Múltipla em Lote de Cards em Montar Lista (Checkbox no Cabeçalho)
 const itensSelecionadosExclusaoLote = new Set();
+let modoSelecaoMultiplaDespensa = false;
+
+function alternarModoSelecaoMultiplaDespensa(ativo) {
+  modoSelecaoMultiplaDespensa = !!ativo;
+
+  if (!modoSelecaoMultiplaDespensa) {
+    itensSelecionadosExclusaoLote.clear();
+    document.querySelectorAll('#view-despensa .item-card.marcado-excluir-lote').forEach(el => {
+      el.classList.remove('marcado-excluir-lote');
+    });
+    if (typeof fecharPopoverFavoritoLongPress === 'function') {
+      fecharPopoverFavoritoLongPress();
+    }
+  }
+
+  const vDespensa = document.getElementById('view-despensa');
+  if (vDespensa) {
+    vDespensa.classList.toggle('modo-selecao-multipla-ativo', modoSelecaoMultiplaDespensa);
+  }
+
+  atualizarBotaoDeletarLoteHeader();
+}
 
 function alternarSelecaoLoteExclusaoDespensa(produtoId, checkboxEl) {
-  if (!ehUsuarioAdmin()) return;
   const idStr = String(produtoId);
   const marcado = checkboxEl ? !!checkboxEl.checked : !itensSelecionadosExclusaoLote.has(idStr);
   if (marcado) {
@@ -8766,9 +9503,10 @@ function alternarSelecaoLoteExclusaoDespensa(produtoId, checkboxEl) {
 }
 
 function atualizarBotaoDeletarLoteHeader() {
-  const btn = document.getElementById('btn-deletar-lote-header');
-  const spanQtd = document.getElementById('qtd-deletar-lote-header');
-  if (!btn) return;
+  const wrap = document.getElementById('wrap-modo-selecao-header');
+  const check = document.getElementById('check-modo-selecao-header');
+  const badgeQtd = document.getElementById('badge-qtd-selecao-header');
+  if (!wrap) return;
 
   if (AppState && Array.isArray(AppState.catalogo)) {
     const idsValidos = new Set(AppState.catalogo.map(p => String(p.id)));
@@ -8779,20 +9517,34 @@ function atualizarBotaoDeletarLoteHeader() {
     });
   }
 
-  const isAdminNaDespensa = ehUsuarioAdmin() && AppState && AppState.abaAtiva === 'despensa';
+  const naDespensa = AppState && AppState.abaAtiva === 'despensa';
   const qtd = itensSelecionadosExclusaoLote.size;
 
-  if (spanQtd) spanQtd.textContent = String(qtd);
-
-  if (isAdminNaDespensa) {
-    btn.style.display = 'inline-flex';
-    btn.classList.toggle('ativo-com-itens', qtd > 0);
-    btn.title = qtd > 0
-      ? `Deletar todos os ${qtd} produtos marcados do catálogo`
-      : 'Marque o check antes do lápis verde nos produtos para deletar vários de uma vez';
+  if (naDespensa) {
+    wrap.style.display = 'inline-flex';
+    wrap.classList.toggle('ativo', modoSelecaoMultiplaDespensa);
+    wrap.classList.toggle('com-itens', qtd > 0);
+    if (check) check.checked = !!modoSelecaoMultiplaDespensa;
+    if (badgeQtd) {
+      badgeQtd.textContent = String(qtd);
+      badgeQtd.style.display = qtd > 0 ? 'inline-flex' : 'none';
+    }
+    wrap.title = modoSelecaoMultiplaDespensa
+      ? (qtd > 0
+          ? `${qtd} ${qtd === 1 ? 'card selecionado' : 'cards selecionados'} — segure 0,5s em um card para favoritar ou deletar (desmarque para sair)`
+          : 'Modo seleção ativo: clique nos cards para selecionar um a um e segure 0,5s para favoritar ou deletar')
+      : 'Ativar seleção múltipla de cards em Montar Lista';
   } else {
-    btn.style.display = 'none';
-    btn.classList.remove('ativo-com-itens');
+    wrap.style.display = 'none';
+    wrap.classList.remove('ativo', 'com-itens');
+    if (modoSelecaoMultiplaDespensa) {
+      modoSelecaoMultiplaDespensa = false;
+      itensSelecionadosExclusaoLote.clear();
+      const vDespensa = document.getElementById('view-despensa');
+      if (vDespensa) vDespensa.classList.remove('modo-selecao-multipla-ativo');
+    }
+    if (check) check.checked = false;
+    if (badgeQtd) badgeQtd.style.display = 'none';
   }
 }
 
@@ -8846,6 +9598,9 @@ function excluirItensSelecionadosLoteDespensa() {
   AppState.catalogo = AppState.catalogo.filter(p => !setIds.has(String(p.id)));
   AppState.listaAtiva = AppState.listaAtiva.filter(p => !setIds.has(String(p.id)) && !setIds.has(String(p.catalogoId)));
   itensSelecionadosExclusaoLote.clear();
+  modoSelecaoMultiplaDespensa = false;
+  const vDespensaPosDel = document.getElementById('view-despensa');
+  if (vDespensaPosDel) vDespensaPosDel.classList.remove('modo-selecao-multipla-ativo');
 
   salvarEstado(true);
   renderizarDespensa();
@@ -9766,18 +10521,18 @@ function atualizarVisualTema() {
   const icoRapido = document.getElementById('ico-tema-rapido');
   const btnRapido = document.getElementById('btn-tema-rapido');
   if (badge) {
-    badge.textContent = isDark ? 'Ativo' : 'Desativado';
-    badge.style.background = isDark ? '#312E81' : '#F1F5F9';
-    badge.style.color = isDark ? '#A5B4FC' : '#64748B';
+    badge.textContent = isDark ? 'Escuro' : 'Diurno';
+    badge.style.background = isDark ? '#312E81' : '#FEF3C7';
+    badge.style.color = isDark ? '#C7D2FE' : '#B45309';
   }
   if (label) {
-    label.textContent = isDark ? '☀️ Modo Claro' : '🌙 Tema Escuro';
+    label.textContent = isDark ? '🌙 Tema Escuro / Diurno' : '☀️ Tema Diurno / Escuro';
   }
   if (icoRapido) {
     icoRapido.textContent = isDark ? '☀️' : '🌙';
   }
   if (btnRapido) {
-    btnRapido.title = isDark ? 'Mudar para Tema Claro' : 'Mudar para Tema Escuro';
+    btnRapido.title = isDark ? 'Mudar para Tema Diurno' : 'Mudar para Tema Escuro';
   }
 }
 
@@ -11339,6 +12094,258 @@ function forcarSincronizacaoImediataNuvem() {
   }
 }
 
+// Retorna todos os produtos atualmente visíveis em Montar Lista (catálogo limpo, excluindo lixeira e respeitando modo resumido)
+function obterItensVisiveisMontarLista() {
+  const setExcluidos = new Set((AppState.itensExcluidos || []).map(n => String(n).toLowerCase().trim()));
+  const naoExcluidos = (AppState.catalogo || []).filter(p => p && !setExcluidos.has((p.nome || '').toLowerCase().trim()));
+
+  if (!AppState.modoResumido) {
+    return naoExcluidos;
+  }
+
+  // Deduplica por categoria + nome resumido exatamente como renderizarDespensa()
+  const grupos = {};
+  naoExcluidos.forEach(item => {
+    const cat = item.categoria || 'Diversos';
+    if (!grupos[cat]) grupos[cat] = [];
+    grupos[cat].push(item);
+  });
+
+  const visiveis = [];
+  Object.values(grupos).forEach(listaCat => {
+    const ordenados = ordemAlfabeticaDespensa
+      ? [...listaCat].sort((a, b) => (a.nome || '').localeCompare(b.nome || '', 'pt-BR', { sensitivity: 'base' }))
+      : listaCat;
+    const vistos = new Set();
+    ordenados.forEach(prod => {
+      const nomeExib = (typeof obterNomeResumido === 'function') ? obterNomeResumido(prod.nome) : prod.nome;
+      const chave = (nomeExib || '').toLowerCase().trim();
+      if (vistos.has(chave)) return;
+      vistos.add(chave);
+      visiveis.push(prod);
+    });
+  });
+
+  return visiveis;
+}
+
+function atualizarContadorCatalogoLimpoDespensa() {
+  const qtd = obterItensVisiveisMontarLista().length;
+  const txtTopo = document.getElementById('despensa-qtd-catalogo-limpo');
+  if (txtTopo) {
+    txtTopo.textContent = `📋 ${qtd} ${qtd === 1 ? 'produto' : 'produtos'} em Montar Lista`;
+  }
+  const badgeModal = document.getElementById('badge-catalogo-limpo-qtd');
+  if (badgeModal) {
+    badgeModal.textContent = `${qtd} ${qtd === 1 ? 'produto' : 'produtos'}`;
+  }
+}
+
+// Empacota o catálogo limpo atual de Montar Lista (todos os produtos visíveis + favoritos, marcas e snapshot)
+function obterDadosCatalogoMontarAtual() {
+  const itensVisiveis = obterItensVisiveisMontarLista();
+  const ids = itensVisiveis.map(p => p.id);
+  const itensDetalhes = {};
+  const itensCustom = [];
+  const itensSnapshot = [];
+
+  itensVisiveis.forEach(p => {
+    itensDetalhes[p.id] = {
+      qtde: p.qtde || 1,
+      marca: p.marca || null,
+      favorito: !!p.favorito
+    };
+    const snap = {
+      id: p.id,
+      nome: p.nome,
+      categoria: p.categoria || 'Diversos',
+      icone: p.icone || 'diversos',
+      precoMedioDF: p.precoMedioDF || p.preco || 0,
+      ultimoPreco: p.ultimoPreco || p.preco || 0,
+      qtde: p.qtde || 1,
+      marca: p.marca || null,
+      favorito: !!p.favorito
+    };
+    itensSnapshot.push(snap);
+
+    const ehPadrao = CATALOGO_PADRAO_EXPANDIDO.some(cp => cp.id === p.id);
+    if (!ehPadrao) {
+      itensCustom.push(snap);
+    }
+  });
+
+  const agora = new Date();
+  const dataFormatada = agora.toLocaleDateString('pt-BR') + ' às ' + agora.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+
+  return {
+    data: dataFormatada,
+    timestamp: Date.now(),
+    autor: AppState.usuarioAtivo || 'Irandy',
+    ids,
+    itensDetalhes,
+    itensCustom,
+    itensSnapshot,
+    itensExcluidosSnapshot: [...(AppState.itensExcluidos || [])]
+  };
+}
+
+// Salvar o catálogo limpo de Montar Lista como lista nomeada na Nuvem (ex: "Lista padrão")
+function salvarCatalogoMontarListaNuvem() {
+  const dados = obterDadosCatalogoMontarAtual();
+  if (!dados.ids || dados.ids.length === 0) {
+    alert('⚠️ Não há produtos visíveis em Montar Lista para gravar.');
+    return;
+  }
+
+  const inputNome = document.getElementById('input-nome-catalogo-montar');
+  let nomeLista = inputNome ? inputNome.value.trim() : '';
+  if (!nomeLista) {
+    nomeLista = 'Lista padrão';
+  }
+
+  if (!Array.isArray(AppState.listasSalvasNuvem)) AppState.listasSalvasNuvem = [];
+
+  const nomeNorm = nomeLista.toLowerCase();
+  const existenteIdx = AppState.listasSalvasNuvem.findIndex(
+    l => l && l.tipo === 'catalogo_montar' && (l.nome || '').trim().toLowerCase() === nomeNorm
+  );
+
+  let foiAtualizacao = false;
+  if (existenteIdx >= 0) {
+    const idAnterior = AppState.listasSalvasNuvem[existenteIdx].id;
+    AppState.listasSalvasNuvem[existenteIdx] = {
+      id: idAnterior,
+      tipo: 'catalogo_montar',
+      nome: nomeLista,
+      icone: '📋',
+      ...dados
+    };
+    foiAtualizacao = true;
+  } else {
+    AppState.listasSalvasNuvem.unshift({
+      id: 'nuvem_catalogo_' + Date.now(),
+      tipo: 'catalogo_montar',
+      nome: nomeLista,
+      icone: '📋',
+      ...dados
+    });
+  }
+
+  localStorage.setItem('listas_salvas_nuvem_v1', JSON.stringify(AppState.listasSalvasNuvem));
+  forcarSincronizacaoImediataNuvem();
+  renderizarListasSalvasNuvem();
+  atualizarContadorCatalogoLimpoDespensa();
+
+  const btn = document.getElementById('btn-salvar-catalogo-montar');
+  if (btn) {
+    const htmlOrig = btn.innerHTML;
+    btn.innerHTML = foiAtualizacao ? `✓ Atualizada (${dados.ids.length})!` : `✓ Gravada (${dados.ids.length})!`;
+    btn.classList.add('gravado-sucesso');
+    setTimeout(() => {
+      btn.innerHTML = htmlOrig;
+      btn.classList.remove('gravado-sucesso');
+    }, 2400);
+  }
+
+  mostrarNotificacaoToast(
+    foiAtualizacao
+      ? `☁️ "${nomeLista}" atualizada na nuvem com ${dados.ids.length} produtos!`
+      : `☁️ "${nomeLista}" gravada na nuvem com ${dados.ids.length} produtos!`
+  );
+}
+
+// Restaura o catálogo de Montar Lista a partir de uma lista de catálogo salva na nuvem (ex: "Lista padrão")
+function restaurarCatalogoDeListaSalva(listaId) {
+  const lista = (AppState.listasSalvasNuvem || []).find(l => l.id === listaId);
+  if (!lista || !Array.isArray(lista.ids) || lista.ids.length === 0) {
+    alert('⚠️ Lista salva vazia ou não encontrada.');
+    return;
+  }
+
+  const mapaAtual = new Map();
+  (AppState.catalogo || []).forEach(c => {
+    if (c && c.id) mapaAtual.set(String(c.id), c);
+  });
+
+  const mapaPadrao = new Map();
+  CATALOGO_PADRAO_EXPANDIDO.forEach(p => {
+    if (p && p.id) mapaPadrao.set(String(p.id), p);
+  });
+
+  const mapaSnap = new Map();
+  (lista.itensSnapshot || []).forEach(s => {
+    if (s && s.id) mapaSnap.set(String(s.id), s);
+  });
+  (lista.itensCustom || []).forEach(s => {
+    if (s && s.id && !mapaSnap.has(String(s.id))) mapaSnap.set(String(s.id), s);
+  });
+
+  const detalhes = lista.itensDetalhes || {};
+  const novoCatalogo = [];
+  const idsAdicionados = new Set();
+
+  lista.ids.forEach(rawId => {
+    const idStr = String(rawId);
+    if (idsAdicionados.has(idStr)) return;
+
+    const atual = mapaAtual.get(idStr);
+    const snap = mapaSnap.get(idStr);
+    const padrao = mapaPadrao.get(idStr);
+    const base = atual || snap || padrao;
+    if (!base) return;
+
+    const det = detalhes[rawId] || detalhes[idStr] || {};
+    const itemRestaurado = {
+      ...(padrao || {}),
+      ...(snap || {}),
+      ...(atual || {}),
+      id: base.id,
+      nome: (snap && snap.nome) || base.nome,
+      categoria: (snap && snap.categoria) || base.categoria || 'Diversos',
+      icone: (snap && snap.icone) || base.icone || 'diversos',
+      qtde: det.qtde || (atual && atual.qtde) || (snap && snap.qtde) || 1,
+      marca: det.marca !== undefined ? det.marca : (atual ? atual.marca : (snap ? snap.marca : null)),
+      favorito: det.favorito !== undefined ? !!det.favorito : !!(atual ? atual.favorito : (snap && snap.favorito)),
+      selecionado: atual ? !!atual.selecionado : false,
+      comprado: atual ? !!atual.comprado : false
+    };
+
+    novoCatalogo.push(itemRestaurado);
+    idsAdicionados.add(idStr);
+  });
+
+  const nomesMantidos = new Set(novoCatalogo.map(c => (c.nome || '').toLowerCase().trim()));
+  const novosExcluidos = new Set();
+
+  CATALOGO_PADRAO_EXPANDIDO.forEach(itemPadrao => {
+    const nomeNorm = (itemPadrao.nome || '').toLowerCase().trim();
+    if (nomeNorm && !nomesMantidos.has(nomeNorm)) {
+      novosExcluidos.add(nomeNorm);
+    }
+  });
+  (lista.itensExcluidosSnapshot || []).forEach(nome => {
+    const nomeNorm = String(nome || '').toLowerCase().trim();
+    if (nomeNorm && !nomesMantidos.has(nomeNorm)) {
+      novosExcluidos.add(nomeNorm);
+    }
+  });
+
+  AppState.catalogo = novoCatalogo;
+  AppState.itensExcluidos = Array.from(novosExcluidos);
+
+  sincronizarListaAtivaComCatalogo();
+  forcarSincronizacaoImediataNuvem();
+  renderizarTudo();
+  if (typeof atualizarBadgeItensExcluidosHeader === 'function') {
+    atualizarBadgeItensExcluidosHeader();
+  }
+  atualizarContadorSidebarMontar();
+  atualizarContadorCatalogoLimpoDespensa();
+  fecharModalPresetsCompleto();
+
+  mostrarNotificacaoToast(`☁️ Montar Lista restaurado para "${lista.nome}" (${novoCatalogo.length} produtos)!`);
+}
+
 // Renderiza os cards das listas personalizadas gravadas na nuvem pelo usuário
 function renderizarListasSalvasNuvem() {
   const bloco = document.getElementById('bloco-minhas-listas-nuvem');
@@ -11357,27 +12364,42 @@ function renderizarListasSalvasNuvem() {
   listas.forEach(lista => {
     const qtdItens = Array.isArray(lista.ids) ? lista.ids.length : 0;
     const dataTxt = lista.data ? ` • ${lista.data}` : '';
+    const ehCatalogoMontar = lista.tipo === 'catalogo_montar';
+    const iconeCard = ehCatalogoMontar ? '📋' : '☁️';
+    const subtituloTxt = ehCatalogoMontar
+      ? `Catálogo Montar Lista${dataTxt}`
+      : `Gravada na nuvem${dataTxt}`;
+
     html += `
-      <div class="card-preset-item card-preset-nuvem-salva" id="card-preset-box-${lista.id}">
+      <div class="card-preset-item card-preset-nuvem-salva ${ehCatalogoMontar ? 'card-preset-catalogo-montar' : ''}" id="card-preset-box-${lista.id}">
         <div class="card-preset-topo">
-          <div class="card-preset-icone">☁️</div>
+          <div class="card-preset-icone">${iconeCard}</div>
           <div style="flex: 1; min-width: 0;">
             <h4 class="card-preset-titulo">${escapeHtml(lista.nome || 'Minha Lista Salva')}</h4>
-            <div style="font-size: 0.68rem; color: #38BDF8; font-weight: 600;">Gravada na nuvem${escapeHtml(dataTxt)}</div>
+            <div class="card-preset-sub-nuvem ${ehCatalogoMontar ? 'sub-catalogo' : ''}">${escapeHtml(subtituloTxt)}</div>
           </div>
           <button type="button" class="btn-excluir-lista-nuvem" onclick="excluirListaSalvaNuvem('${lista.id}', event)" title="Excluir esta lista da nuvem">🗑️</button>
         </div>
         <div class="card-preset-rodape">
-          <button id="btn-toggle-preset-${lista.id}" class="btn-ver-itens-preset" onclick="alternarDetalhesItensPreset('${lista.id}')" title="Clique para ver os ${qtdItens} produtos desta lista">
+          <button id="btn-toggle-preset-${lista.id}" class="btn-ver-itens-preset" onclick="alternarDetalhesItensPreset('${lista.id}')" title="Clique para ver ou editar os ${qtdItens} produtos desta lista">
             📋 ${qtdItens} produtos <span>▸</span>
           </button>
           <div class="card-preset-acoes">
-            <button class="btn-preset-adicionar" onclick="aplicarPreset('${lista.id}', 'adicionar')" title="Somar estes itens mantendo os atuais">
-              + Somar
-            </button>
-            <button class="btn-preset-substituir" onclick="aplicarPreset('${lista.id}', 'substituir')" title="Substituir toda a lista por esta lista da nuvem">
-              ✓ Aplicar Lista
-            </button>
+            ${ehCatalogoMontar ? `
+              <button class="btn-preset-restaurar-catalogo" onclick="restaurarCatalogoDeListaSalva('${lista.id}')" title="Restaurar Montar Lista com exatamente estes produtos">
+                🔄 Restaurar Catálogo
+              </button>
+              <button class="btn-preset-substituir" onclick="aplicarPreset('${lista.id}', 'substituir')" title="Marcar todos os itens desta lista para comprar">
+                ✓ Comprar Todos
+              </button>
+            ` : `
+              <button class="btn-preset-adicionar" onclick="aplicarPreset('${lista.id}', 'adicionar')" title="Somar estes itens mantendo os atuais">
+                + Somar
+              </button>
+              <button class="btn-preset-substituir" onclick="aplicarPreset('${lista.id}', 'substituir')" title="Substituir toda a lista por esta lista da nuvem">
+                ✓ Aplicar Lista
+              </button>
+            `}
           </div>
         </div>
       </div>
@@ -11387,7 +12409,7 @@ function renderizarListasSalvasNuvem() {
 }
 
 // Abrir Modal de Presets e renderizar os cards
-function abrirModalPresets() {
+function abrirModalPresets(focarCatalogo = false) {
   const modal = document.getElementById('modal-presets-lista');
   const container = document.getElementById('container-lista-presets');
   if (!modal || !container) return;
@@ -11402,6 +12424,7 @@ function abrirModalPresets() {
   sincronizarPresetsPadraoComEdicoesNuvem();
   fecharDetalhesPreset();
   atualizarStatusMeuPreset();
+  atualizarContadorCatalogoLimpoDespensa();
   renderizarListasSalvasNuvem();
 
   let html = '';
@@ -11432,6 +12455,18 @@ function abrirModalPresets() {
 
   container.innerHTML = html;
   modal.style.display = 'flex';
+
+  if (focarCatalogo) {
+    const scrollBody = modal.querySelector('.modal-presets-body-scroll');
+    if (scrollBody) scrollBody.scrollTop = 0;
+    const inputCat = document.getElementById('input-nome-catalogo-montar');
+    if (inputCat) {
+      setTimeout(() => {
+        inputCat.focus();
+        inputCat.select();
+      }, 60);
+    }
+  }
 }
 
 // Alterna abrir/fechar o modal lateral de itens
@@ -11861,16 +12896,40 @@ function aoClicarForaModalPresets(event) {
 function restaurarItensPresetNoCatalogo(dadosLista, modo = 'substituir') {
   if (!dadosLista) return 0;
 
-  if (Array.isArray(dadosLista.itensCustom)) {
-    dadosLista.itensCustom.forEach(custom => {
-      const existe = AppState.catalogo.find(c => c.id === custom.id || (c.nome || '').toLowerCase().trim() === (custom.nome || '').toLowerCase().trim());
-      if (!existe) {
-        AppState.catalogo.unshift({
-          ...custom,
-          selecionado: false,
-          comprado: false,
-          qtde: 1
-        });
+  const fontesRestaurar = [];
+  if (Array.isArray(dadosLista.itensSnapshot)) fontesRestaurar.push(...dadosLista.itensSnapshot);
+  if (Array.isArray(dadosLista.itensCustom)) fontesRestaurar.push(...dadosLista.itensCustom);
+
+  fontesRestaurar.forEach(itemSalvo => {
+    if (!itemSalvo || !itemSalvo.id) return;
+    const existe = AppState.catalogo.find(c => String(c.id) === String(itemSalvo.id) || (c.nome || '').toLowerCase().trim() === (itemSalvo.nome || '').toLowerCase().trim());
+    if (!existe) {
+      AppState.catalogo.unshift({
+        ...itemSalvo,
+        selecionado: false,
+        comprado: false,
+        qtde: itemSalvo.qtde || 1
+      });
+    }
+    if (Array.isArray(AppState.itensExcluidos) && itemSalvo.nome) {
+      const nomeNorm = itemSalvo.nome.toLowerCase().trim();
+      AppState.itensExcluidos = AppState.itensExcluidos.filter(n => n !== nomeNorm);
+    }
+  });
+
+  // Garante também itens padrão presentes nos IDs caso tenham sido excluídos anteriormente
+  if (Array.isArray(dadosLista.ids)) {
+    dadosLista.ids.forEach(id => {
+      const jaTem = AppState.catalogo.some(c => String(c.id) === String(id));
+      if (!jaTem) {
+        const padrao = CATALOGO_PADRAO_EXPANDIDO.find(cp => String(cp.id) === String(id));
+        if (padrao) {
+          AppState.catalogo.unshift({ ...padrao, selecionado: false, comprado: false, qtde: 1 });
+          if (Array.isArray(AppState.itensExcluidos)) {
+            const nomeNorm = (padrao.nome || '').toLowerCase().trim();
+            AppState.itensExcluidos = AppState.itensExcluidos.filter(n => n !== nomeNorm);
+          }
+        }
       }
     });
   }
@@ -12031,6 +13090,10 @@ function excluirListaSalvaNuvem(listaId, event) {
   const alvo = AppState.listasSalvasNuvem.find(l => l.id === listaId);
   if (!alvo) return;
 
+  if (!confirm(`Excluir a lista "${alvo.nome || 'Lista salva'}" da nuvem?`)) {
+    return;
+  }
+
   AppState.listasSalvasNuvem = AppState.listasSalvasNuvem.filter(l => l.id !== listaId);
   localStorage.setItem('listas_salvas_nuvem_v1', JSON.stringify(AppState.listasSalvasNuvem));
 
@@ -12126,7 +13189,13 @@ function mostrarNotificacaoToast(mensagem) {
                              mensagem.includes('Nuvem') ||
                              mensagem.includes('Lista') ||
                              mensagem.includes('Preset') ||
-                             mensagem.includes('Favorito');
+                             mensagem.includes('Favorito') ||
+                             mensagem.includes('favorit') ||
+                             mensagem.includes('⭐') ||
+                             mensagem.includes('☆') ||
+                             mensagem.includes('🛒') ||
+                             mensagem.includes('Catálogo') ||
+                             mensagem.includes('Montar Lista');
     if (!ehToastPermitido) {
       return;
     }

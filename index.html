@@ -74,7 +74,7 @@
   </style>
 
   <!-- CSS Moderno -->
-  <link rel="stylesheet" href="style.css?v=11.00">
+  <link rel="stylesheet" href="style.css?v=11.05">
 </head>
 <body>
 
@@ -229,25 +229,19 @@
         </div>
 
         <div class="header-acoes-unificadas">
-          <button type="button" id="btn-deletar-lote-header" class="btn-deletar-lote-header" style="display: none;" onclick="excluirItensSelecionadosLoteDespensa()" title="Deletar todos os produtos marcados (Admin Irandy)">
-            🗑️ Deletar
-          </button>
+          <label id="wrap-modo-selecao-header" class="wrap-modo-selecao-header" style="display: none;" title="Selecionar múltiplos cards (clique nos cards e segure 0,5s para favoritar ou deletar)">
+            <input type="checkbox" id="check-modo-selecao-header" class="check-modo-selecao-header" onchange="alternarModoSelecaoMultiplaDespensa(this.checked)">
+            <span id="badge-qtd-selecao-header" class="badge-qtd-selecao-header" style="display: none;">0</span>
+          </label>
           <div id="badge-total-geral-mobile" class="badge-total-geral-mobile" onclick="alternarVisaoTotal()" title="Total Geral da Compra (Toque para alternar Total/Falta/Pego)">R$ 0,00</div>
-          <button id="btn-ordem-alfabetica" class="btn-ordem-az-header ativo" onclick="alternarOrdemAlfabeticaGeral()" title="Ordenar de A a Z">
-            A-Z
-          </button>
           <div id="controles-fonte-header" class="controles-fonte-header">
-            <button type="button" class="btn-fonte-header" onclick="ajustarFonteCards(-1)" title="Diminuir tamanho da fonte dos cards e preços"><span class="txt-fonte-menor">a</span></button>
-            <button type="button" class="btn-fonte-header" onclick="ajustarFonteCards(1)" title="Aumentar tamanho da fonte dos cards e preços"><span class="txt-fonte-maior">A</span></button>
+            <button type="button" id="btn-fonte-slider-header" class="btn-fonte-header btn-fonte-slider-trigger" title="Clique e segure para abrir o controle deslizante de tamanho da fonte"><span class="txt-fonte-maior">A</span></button>
           </div>
           <button id="btn-perfil-usuario" class="btn-perfil-usuario-header" onclick="abrirModalPerfilUsuario()" title="Identificar quem está enviando itens (Irandy / Sioneide)">
             <span id="ico-perfil-header" class="ico-perfil-header" style="display: none !important;"></span>
             <span id="nome-perfil-header" class="nome-perfil-header">Irandy</span>
           </button>
-          <button id="btn-tema-rapido" class="btn-tema-header" type="button" onclick="alternarTemaEscuro()" title="Alternar Tema Escuro / Claro">
-            <span id="ico-tema-rapido">🌙</span>
-          </button>
-          <button class="btn-menu-opcoes" onclick="abrirModalOpcoesHeader()" title="Mais opções (Zerar, Importar, CSV, Nuvem)">
+          <button class="btn-menu-opcoes" onclick="abrirModalOpcoesHeader()" title="Mais opções (Tema, Zerar, Importar, CSV, Nuvem)">
             ⚙️
           </button>
         </div>
@@ -299,6 +293,12 @@
 
     <!-- VIEW 2: DESPENSA / MONTAR LISTA (CATÁLOGO DETALHADO) -->
     <main id="view-despensa" style="display: none;">
+      <div class="despensa-barra-catalogo-topo">
+        <span id="despensa-qtd-catalogo-limpo" class="despensa-catalogo-resumo-txt">📋 0 produtos em Montar Lista</span>
+        <button type="button" class="btn-despensa-gravar-lista-padrao" onclick="abrirModalPresets(true)" title="Salvar o catálogo atual de Montar Lista na nuvem (ex: Lista padrão) ou gerenciar suas listas salvas">
+          💾 Salvar Lista
+        </button>
+      </div>
       <div id="despensa-grid-container" class="despensa-grid"></div>
     </main>
 
@@ -734,6 +734,26 @@
 
         <!-- Corpo Rolável Abaixo do Cabeçalho Fixo -->
         <div class="modal-presets-body-scroll">
+          <!-- Seção: Gravar Catálogo Limpo de Montar Lista (ex: Lista padrão) -->
+          <div class="secao-meu-preset-card secao-salvar-catalogo-montar">
+            <div class="meu-preset-info">
+              <div class="meu-preset-icon">📋</div>
+              <div style="flex: 1; min-width: 0;">
+                <div class="meu-preset-topo-linha">
+                  <span class="meu-preset-titulo-txt">Gravar Montar Lista (Catálogo Limpo)</span>
+                  <span id="badge-catalogo-limpo-qtd" class="badge-lista-atual-preset badge-catalogo-limpo-qtd">0 produtos</span>
+                </div>
+                <div class="meu-preset-status-txt">Grava na nuvem todos os produtos visíveis em Montar Lista após sua limpeza (ex: Lista padrão).</div>
+              </div>
+            </div>
+            <div class="meu-preset-nova-lista-row" style="margin-top: 8px; padding-top: 8px;">
+              <input type="text" id="input-nome-catalogo-montar" class="input-nome-lista-nuvem" value="Lista padrão" placeholder="Nome da lista (ex: Lista padrão)..." maxlength="45" onkeydown="if(event.key === 'Enter') salvarCatalogoMontarListaNuvem()">
+              <button type="button" id="btn-salvar-catalogo-montar" class="btn-salvar-catalogo-montar" onclick="salvarCatalogoMontarListaNuvem()" title="Gravar todos os produtos que ficaram em Montar Lista na nuvem">
+                ☁️ Gravar Catálogo
+              </button>
+            </div>
+          </div>
+
           <!-- Seção: Minha Lista Escolhida / Gravar na Nuvem -->
           <div class="secao-meu-preset-card">
             <div class="meu-preset-info">
@@ -899,8 +919,7 @@
             A-Z
           </button>
           <div class="controles-fonte-header controles-fonte-cr-modal">
-            <button type="button" class="btn-fonte-header" onclick="ajustarFonteCards(-1)" title="Diminuir tamanho da fonte dos cards"><span class="txt-fonte-menor">a</span></button>
-            <button type="button" class="btn-fonte-header" onclick="ajustarFonteCards(1)" title="Aumentar tamanho da fonte dos cards"><span class="txt-fonte-maior">A</span></button>
+            <button type="button" class="btn-fonte-header btn-fonte-slider-trigger" title="Clique e segure para abrir o controle deslizante de tamanho da fonte"><span class="txt-fonte-maior">A</span></button>
           </div>
           <button type="button" class="modal-fechar-btn" onclick="fecharModalCompraRapida()" title="Fechar">✕</button>
         </div>
@@ -968,22 +987,22 @@
           <path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"></path>
         </svg>
       </span>
-      <span class="mobile-nav-label">COMPRAR</span>
+      <span class="mobile-nav-label">Comprar</span>
       <span id="badge-piscando-comprar-mobile" class="mobile-nav-badge badge-piscando-comprar" style="display: none;">⚡</span>
     </button>
     <button class="mobile-nav-btn" data-aba="despensa" onclick="navegarParaAba('despensa')">
       <span class="mobile-nav-icon nav-icon-criar">📋</span>
-      <span class="mobile-nav-label">CRIAR LISTA</span>
+      <span class="mobile-nav-label">Criar Lista</span>
       <span id="mobile-nav-badge-itens" class="mobile-nav-badge">0</span>
     </button>
     <button class="mobile-nav-btn" id="mobile-nav-btn-presets" onclick="abrirModalCompraRapida()" title="Compra Emergencial (Produtos do Cotidiano com Destaque e Aviso)">
       <span class="mobile-nav-icon nav-icon-presets">⚡</span>
-      <span class="mobile-nav-label">COMPRA</span>
+      <span class="mobile-nav-label">Compra</span>
       <span id="mobile-nav-badge-compra-rapida" class="mobile-nav-badge badge-compra-rapida-urgente" style="display: none;">0</span>
     </button>
     <button class="mobile-nav-btn" data-aba="historico" onclick="navegarParaAba('historico')">
       <span class="mobile-nav-icon nav-icon-historico">📊</span>
-      <span class="mobile-nav-label">HISTÓRICO</span>
+      <span class="mobile-nav-label">Histórico</span>
     </button>
     <button class="mobile-nav-btn" id="mobile-nav-btn-config" onclick="abrirModalOpcoesHeader()" title="Configurações e Opções">
       <span class="mobile-nav-icon nav-icon-config">
@@ -991,7 +1010,7 @@
           <path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58c.18-.14.23-.41.12-.61l-1.92-3.32c-.12-.22-.37-.29-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54c-.04-.24-.24-.41-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58c-.18.14-.23.41-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z"/>
         </svg>
       </span>
-      <span class="mobile-nav-label">CONFIG</span>
+      <span class="mobile-nav-label">Config</span>
     </button>
   </nav>
 
@@ -1288,7 +1307,7 @@
   <script src="logos_banco.js?v=10.13"></script>
   <script src="icones2d.js"></script>
   <script src="firebase-sync.js"></script>
-  <script src="app.js?v=11.00"></script>
+  <script src="app.js?v=11.05"></script>
 
 </body>
 </html>
