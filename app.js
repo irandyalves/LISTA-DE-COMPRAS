@@ -7238,6 +7238,13 @@ function obterEscalaSliderQtde(valorAtual) {
 }
 
 function obterInfoSliderQtde(contexto, id) {
+  if (contexto === 'cr') {
+    const idStr = String(id);
+    const prod = (AppState.catalogo || []).find(p => String(p.id) === idStr);
+    const sel = estadoCompraRapida.selecionadosTemp.get(idStr);
+    const qtde = sel ? (sel.qtde || 1) : ((estadoCompraRapida.qtdesDigitadasPorId && estadoCompraRapida.qtdesDigitadasPorId.get(idStr)) || (prod && prod.qtdeCR) || 1);
+    return { nome: prod ? (prod.nome || '') : '', qtde };
+  }
   if (contexto === 'comprar') {
     const item = AppState.listaAtiva.find(i => String(i.id) === String(id));
     return item ? { nome: item.nome || '', qtde: item.qtde || 1 } : null;
@@ -7421,7 +7428,9 @@ function aplicarIndiceSliderQtde(indice) {
   if (mudou) {
     if (navigator.vibrate) { try { navigator.vibrate(4); } catch (_) {} }
     clearTimeout(sliderQtdeState.timerCommit);
-    sliderQtdeState.timerCommit = setTimeout(commitSliderQtdeMontar, 350);
+    // Na Compra Rápida o grid re-renderiza ao salvar: durante o arrasto só salva ao soltar
+    const arrastandoCr = sliderQtdeState.contexto === 'cr' && gestoQtdeState && gestoQtdeState.arrastando;
+    if (!arrastandoCr) sliderQtdeState.timerCommit = setTimeout(commitSliderQtdeMontar, 350);
   }
 }
 
@@ -7443,6 +7452,12 @@ function commitSliderQtdeMontar() {
   if (!info) return;
   if (info.qtde !== sliderQtdeState.valor) {
     if (sliderQtdeState.contexto === 'comprar') definirQuantidadeDireta(sliderQtdeState.prodId, sliderQtdeState.valor);
+    else if (sliderQtdeState.contexto === 'cr') {
+      alterarQtdeCompraRapida(sliderQtdeState.prodId, sliderQtdeState.valor - info.qtde);
+      // O grid da Compra Rápida é re-renderizado: reancorar no novo botão
+      const novo = Array.from(document.querySelectorAll('.qtde-num-slider-cr')).find(b => b.dataset.sliderId === String(sliderQtdeState.prodId));
+      if (novo) { novo.classList.add('ativo'); sliderQtdeState.anchorEl = novo; }
+    }
     else definirQuantidadeMontarLista(sliderQtdeState.prodId, sliderQtdeState.valor);
   }
 }
@@ -15543,9 +15558,10 @@ function renderizarGridCompraRapida() {
             <span class="card-cr-nome" title="${escapeHtml(prod.nome)}">${escapeHtml(nomeCurto3Palavras)}</span>
           </div>
           <div class="card-cr-contador" onclick="event.stopPropagation()">
-            <button type="button" class="btn-cr-triangulo btn-cr-triangulo-diminuir" onclick="alterarQtdeCompraRapida('${escapeHtml(idStr)}', -1, event)" title="Diminuir (vermelho)">▼</button>
-            <span class="card-cr-qtde-verde" title="Quantidade: ${qtdeFmt}">${qtdeFmt}</span>
-            <button type="button" class="btn-cr-triangulo btn-cr-triangulo-aumentar" onclick="alterarQtdeCompraRapida('${escapeHtml(idStr)}', 1, event)" title="Aumentar (azul)">▲</button>
+            <button type="button" class="qtde-num-slider qtde-num-slider-cr" data-slider-id="${escapeHtml(idStr)}"
+                    onpointerdown="iniciarSliderQtdeMontar('${escapeHtml(idStr)}', this, event, 'cr')"
+                    onclick="event.stopPropagation()"
+                    title="Toque para ajustar a quantidade (arraste para a direita para aumentar)">${qtde}</button>
           </div>
           <button type="button"
                   class="btn-fav-cotidiano-cr ${ehFavRapida ? 'ativo' : ''}"

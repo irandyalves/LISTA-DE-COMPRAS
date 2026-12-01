@@ -13645,3 +13645,34 @@ body.tema-escuro .popover-slider-qtde {
   color: #FFFFFF !important;
   transform: scale(1.12);
 }
+
+/* ===== Compra Rápida: número de quantidade (grande, bold) que abre o slider ===== */
+.popover-slider-qtde { z-index: 1000000 !important; }
+.card-cr-contador .qtde-num-slider {
+  min-width: 32px !important;
+  height: 28px !important;
+  padding: 0 6px !important;
+  margin: 0 !important;
+  border: 1px solid transparent !important;
+  border-radius: 8px !important;
+  background: rgba(16, 185, 129, 0.10) !important;
+  color: #10B981 !important;
+  font-size: 1.1rem !important;
+  font-weight: 900 !important;
+  line-height: 1 !important;
+  font-variant-numeric: tabular-nums;
+  cursor: ew-resize !important;
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  transition: background 0.15s, border-color 0.15s, transform 0.1s;
+}
+.card-cr-contador .qtde-num-slider:hover { border-color: rgba(16, 185, 129, 0.5) !important; }
+.card-cr-contador .qtde-num-slider.ativo,
+.card-cr-contador .qtde-num-slider.arrastando {
+  background: #3B82F6 !important;
+  border-color: #3B82F6 !important;
+  color: #FFFFFF !important;
+  transform: scale(1.12);
+}
