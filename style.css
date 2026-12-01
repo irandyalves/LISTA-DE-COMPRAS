@@ -13615,3 +13615,33 @@ body.tema-escuro .popover-slider-qtde {
   height: 28px; padding: 0 12px; border-radius: 8px; border: none; cursor: pointer;
   background: #10B981; color: #FFFFFF; font-size: 0.82rem; font-weight: 800;
 }
+
+/* ===== Aba Comprar: número de quantidade (grande, bold) que abre o slider ===== */
+.contador-qtde-tabela .qtde-num-slider {
+  min-width: 32px !important;
+  height: 28px !important;
+  padding: 0 6px !important;
+  margin: 0 !important;
+  border: 1px solid transparent !important;
+  border-radius: 8px !important;
+  background: rgba(16, 185, 129, 0.10) !important;
+  color: #10B981 !important;
+  font-size: 1.1rem !important;
+  font-weight: 800 !important;
+  line-height: 1 !important;
+  font-variant-numeric: tabular-nums;
+  cursor: ew-resize !important;
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  transition: background 0.15s, border-color 0.15s, transform 0.1s;
+}
+.contador-qtde-tabela .qtde-num-slider:hover { border-color: rgba(16, 185, 129, 0.5) !important; }
+.contador-qtde-tabela .qtde-num-slider.ativo,
+.contador-qtde-tabela .qtde-num-slider.arrastando {
+  background: #3B82F6 !important;
+  border-color: #3B82F6 !important;
+  color: #FFFFFF !important;
+  transform: scale(1.12);
+}

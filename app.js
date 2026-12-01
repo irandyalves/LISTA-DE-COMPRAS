@@ -5162,9 +5162,10 @@ function renderizarListaCompras() {
           ` : `
             <td class="mcol-td-cr-contador-bloco" onclick="alternarItemComprado('${item.id}')">
               <div class="contador-qtde-tabela cr-contador-esq" onclick="event.stopPropagation()">
-                <button type="button" class="btn-step-tabela btn-step-triangulo-diminuir" onclick="alterarQuantidade('${item.id}', -1)" title="Diminuir (vermelho)">▼</button>
-                <input type="number" min="1" class="input-qtde-tabela" value="${qtde}" onchange="definirQuantidadeDireta('${item.id}', this.value)" title="Editar quantidade" />
-                <button type="button" class="btn-step-tabela btn-step-triangulo-aumentar" onclick="alterarQuantidade('${item.id}', 1)" title="Aumentar (azul)">▲</button>
+                <button type="button" class="qtde-num-slider qtde-num-slider-comprar" data-item-id="${item.id}"
+                        onpointerdown="iniciarSliderQtdeMontar('${item.id}', this, event, 'comprar')"
+                        onclick="event.stopPropagation()"
+                        title="Toque para ajustar a quantidade (arraste para a direita para aumentar)">${qtde}</button>
               </div>
             </td>
             <td class="mcol-td-produto">
@@ -7236,11 +7237,19 @@ function obterEscalaSliderQtde(valorAtual) {
   return escala;
 }
 
-function iniciarSliderQtdeMontar(produtoId, el, event) {
+function obterInfoSliderQtde(contexto, id) {
+  if (contexto === 'comprar') {
+    const item = AppState.listaAtiva.find(i => String(i.id) === String(id));
+    return item ? { nome: item.nome || '', qtde: item.qtde || 1 } : null;
+  }
+  const prod = AppState.catalogo.find(p => String(p.id) === String(id));
+  return prod ? { nome: prod.nome || '', qtde: prod.qtde || 1 } : null;
+}
+
+function iniciarSliderQtdeMontar(produtoId, el, event, contexto = 'montar') {
   if (event) event.stopPropagation();
   if (event && event.pointerType === 'mouse' && event.button !== 0) return;
-  const prod = AppState.catalogo.find(p => String(p.id) === String(produtoId));
-  if (!prod) return;
+  if (!obterInfoSliderQtde(contexto, produtoId)) return;
 
   // Se já está aberto para este produto, apenas permite arrastar de novo
   const jaAbertoMesmo = sliderQtdeState && String(sliderQtdeState.prodId) === String(produtoId);
@@ -7264,7 +7273,7 @@ function iniciarSliderQtdeMontar(produtoId, el, event) {
       if (Math.abs(dx) > 6 && Math.abs(dx) > Math.abs(dy)) {
         gestoQtdeState.arrastando = true;
         try { el.setPointerCapture(e.pointerId); } catch (_) {}
-        if (!sliderQtdeState) abrirSliderQtdeMontar(produtoId, el);
+        if (!sliderQtdeState) abrirSliderQtdeMontar(produtoId, el, contexto);
         gestoQtdeState.indiceInicial = sliderQtdeState ? sliderQtdeState.indice : 0;
         gestoQtdeState.startX = e.clientX;
         el.classList.add('arrastando');
@@ -7294,7 +7303,7 @@ function iniciarSliderQtdeMontar(produtoId, el, event) {
     if (st.arrastando) {
       commitSliderQtdeMontar();
     } else if (foiToque && !jaAbertoMesmo) {
-      abrirSliderQtdeMontar(produtoId, el);
+      abrirSliderQtdeMontar(produtoId, el, contexto);
     } else if (foiToque && jaAbertoMesmo) {
       fecharSliderQtdeMontar();
     }
@@ -7305,8 +7314,8 @@ function iniciarSliderQtdeMontar(produtoId, el, event) {
   el.addEventListener('pointercancel', onUp);
 }
 
-function abrirSliderQtdeMontar(produtoId, anchorEl) {
-  const prod = AppState.catalogo.find(p => String(p.id) === String(produtoId));
+function abrirSliderQtdeMontar(produtoId, anchorEl, contexto = 'montar') {
+  const prod = obterInfoSliderQtde(contexto, produtoId);
   if (!prod) return;
   fecharSliderQtdeMontar();
 
@@ -7332,7 +7341,7 @@ function abrirSliderQtdeMontar(produtoId, anchorEl) {
     </div>`;
   document.body.appendChild(pop);
 
-  sliderQtdeState = { prodId: produtoId, anchorEl, pop, escala, indice, valor: qtdeAtual, timerCommit: null };
+  sliderQtdeState = { prodId: produtoId, contexto, anchorEl, pop, escala, indice, valor: qtdeAtual, timerCommit: null };
 
   const range = pop.querySelector('.psq-range');
   range.addEventListener('input', () => aplicarIndiceSliderQtde(parseInt(range.value, 10)));
@@ -7430,10 +7439,11 @@ function atualizarDestaqueSliderQtde() {
 function commitSliderQtdeMontar() {
   if (!sliderQtdeState) return;
   clearTimeout(sliderQtdeState.timerCommit);
-  const prod = AppState.catalogo.find(p => String(p.id) === String(sliderQtdeState.prodId));
-  if (!prod) return;
-  if ((prod.qtde || 1) !== sliderQtdeState.valor) {
-    definirQuantidadeMontarLista(sliderQtdeState.prodId, sliderQtdeState.valor);
+  const info = obterInfoSliderQtde(sliderQtdeState.contexto, sliderQtdeState.prodId);
+  if (!info) return;
+  if (info.qtde !== sliderQtdeState.valor) {
+    if (sliderQtdeState.contexto === 'comprar') definirQuantidadeDireta(sliderQtdeState.prodId, sliderQtdeState.valor);
+    else definirQuantidadeMontarLista(sliderQtdeState.prodId, sliderQtdeState.valor);
   }
 }
 
@@ -8946,9 +8956,9 @@ function alterarQuantidade(id, delta) {
     const catAlvo = item.compraRapida ? '⚡ COMPRA RÁPIDA / EMERGENCIAL' : (item.categoria || 'Diversos');
     atualizarBalaoTotalCategoria(catAlvo);
 
-    const inputQtde = document.querySelector(`#tr-item-${id} .input-qtde-tabela`);
+    const inputQtde = document.querySelector(`#tr-item-${id} .input-qtde-tabela, #tr-item-${id} .qtde-num-slider`);
     if (inputQtde) {
-      inputQtde.value = novaQtde;
+      if (inputQtde.tagName === 'INPUT') inputQtde.value = novaQtde; else inputQtde.textContent = novaQtde;
     } else if (AppState.abaAtiva === 'mercados') {
       renderizarComparadorDF();
     } else {
@@ -8982,9 +8992,9 @@ function definirQuantidadeDireta(id, novoValor) {
     const catAlvo = item.compraRapida ? '⚡ COMPRA RÁPIDA / EMERGENCIAL' : (item.categoria || 'Diversos');
     atualizarBalaoTotalCategoria(catAlvo);
 
-    const inputQtde = document.querySelector(`#tr-item-${id} .input-qtde-tabela`);
+    const inputQtde = document.querySelector(`#tr-item-${id} .input-qtde-tabela, #tr-item-${id} .qtde-num-slider`);
     if (inputQtde) {
-      inputQtde.value = val;
+      if (inputQtde.tagName === 'INPUT') inputQtde.value = val; else inputQtde.textContent = val;
     } else if (AppState.abaAtiva === 'mercados') {
       renderizarComparadorDF();
     } else {
