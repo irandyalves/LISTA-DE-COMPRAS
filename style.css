@@ -12936,40 +12936,62 @@ body.tema-escuro .mobile-nav-btn.ativo .mobile-nav-label {
   text-transform: none !important;
 }
 
-/* Caixinha Checkbox de Seleção Múltipla no Cabeçalho (Montar Lista) */
+/* Caixinha Checkbox de Seleção Múltipla no Cabeçalho (Montar Lista) — sem borda externa, bolinha branca/preta e pulso suave */
 .wrap-modo-selecao-header {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 5px;
   height: 28px;
-  padding: 0 7px;
-  border-radius: 7px;
-  border: 1.5px solid rgba(148, 163, 184, 0.45);
-  background: rgba(148, 163, 184, 0.1);
+  padding: 0 2px;
+  border: none !important;
+  background: transparent !important;
+  box-shadow: none !important;
   cursor: pointer;
   user-select: none;
   flex-shrink: 0;
-  transition: all 0.15s ease;
 }
 
-.wrap-modo-selecao-header:hover {
-  border-color: #38BDF8;
-  background: rgba(56, 189, 248, 0.14);
-}
-
+.wrap-modo-selecao-header:hover,
 .wrap-modo-selecao-header.ativo {
-  border-color: #38BDF8;
-  background: rgba(14, 165, 233, 0.22);
-  box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.22);
+  border: none !important;
+  background: transparent !important;
+  box-shadow: none !important;
 }
 
 .check-modo-selecao-header {
-  width: 15px;
-  height: 15px;
+  width: 16px;
+  height: 16px;
   margin: 0;
   accent-color: #0EA5E9;
   cursor: pointer;
+  animation: pulsarSuaveCheckboxHeader 2.1s ease-in-out infinite;
+}
+
+.wrap-modo-selecao-header.ativo .check-modo-selecao-header {
+  animation: pulsarSuaveCheckboxHeaderAtivo 1.5s ease-in-out infinite;
+}
+
+@keyframes pulsarSuaveCheckboxHeader {
+  0%, 100% {
+    transform: scale(1);
+    filter: drop-shadow(0 0 0 rgba(56, 189, 248, 0));
+  }
+  50% {
+    transform: scale(1.09);
+    filter: drop-shadow(0 0 5px rgba(56, 189, 248, 0.55));
+  }
+}
+
+@keyframes pulsarSuaveCheckboxHeaderAtivo {
+  0%, 100% {
+    transform: scale(1);
+    filter: drop-shadow(0 0 2px rgba(56, 189, 248, 0.4));
+  }
+  50% {
+    transform: scale(1.14);
+    filter: drop-shadow(0 0 8px rgba(56, 189, 248, 0.85));
+  }
 }
 
 .badge-qtd-selecao-header {
@@ -12980,11 +13002,63 @@ body.tema-escuro .mobile-nav-btn.ativo .mobile-nav-label {
   height: 18px;
   padding: 0 5px;
   border-radius: 999px;
-  background: #0EA5E9;
-  color: #FFFFFF;
-  font-size: 0.7rem;
+  background: #FFFFFF !important;
+  color: #000000 !important;
+  font-size: 0.72rem;
   font-weight: 900;
   line-height: 1;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
+}
+
+/* Botões do topo de Montar Lista: Add compras e Salvar Lista (fundo escuro, bordas degradê, cantos menos arredondados, clique amarelo vibrante 1s) */
+.despensa-botoes-topo-dir {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.btn-despensa-topo-degrade {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  background:
+    linear-gradient(#0F172A, #0F172A) padding-box,
+    linear-gradient(135deg, #38BDF8 0%, #818CF8 50%, #10B981 100%) border-box;
+  border: 1.5px solid transparent;
+  color: #F8FAFC;
+  border-radius: 4px;
+  padding: 5px 10px;
+  font-size: 0.74rem;
+  font-weight: 800;
+  cursor: pointer;
+  white-space: nowrap;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.35);
+  transition: background 0.35s ease, color 0.35s ease, box-shadow 0.35s ease, filter 0.15s ease;
+}
+
+.btn-despensa-topo-degrade:hover {
+  filter: brightness(1.14);
+}
+
+.btn-despensa-topo-degrade.clicado-amarelo-vibrar {
+  background:
+    linear-gradient(#FACC15, #EAB308) padding-box,
+    linear-gradient(135deg, #FEF08A 0%, #F59E0B 100%) border-box !important;
+  color: #0F172A !important;
+  box-shadow: 0 0 14px rgba(250, 204, 21, 0.65) !important;
+  animation: vibrarBotaoDespensaTopo 0.32s ease-in-out;
+}
+
+@keyframes vibrarBotaoDespensaTopo {
+  0%   { transform: translateX(0) rotate(0deg); }
+  15%  { transform: translateX(-2.5px) rotate(-1.5deg); }
+  30%  { transform: translateX(2.5px) rotate(1.5deg); }
+  45%  { transform: translateX(-2px) rotate(-1deg); }
+  60%  { transform: translateX(2px) rotate(1deg); }
+  75%  { transform: translateX(-1px) rotate(-0.5deg); }
+  100% { transform: translateX(0) rotate(0deg); }
 }
 
 /* Destaque claro dos cards selecionados no modo de seleção múltipla */

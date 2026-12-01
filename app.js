@@ -6602,6 +6602,45 @@ function executarDeletarLoteLongPress(event) {
   excluirItensSelecionadosLoteDespensa();
 }
 
+function animarCliqueBotaoTopoDespensa(btnEl) {
+  if (!btnEl) return;
+  if (btnEl._timerAmareloTopo) {
+    clearTimeout(btnEl._timerAmareloTopo);
+    btnEl._timerAmareloTopo = null;
+  }
+  btnEl.classList.remove('clicado-amarelo-vibrar');
+  void btnEl.offsetWidth;
+  btnEl.classList.add('clicado-amarelo-vibrar');
+  if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+    try { navigator.vibrate(25); } catch (e) {}
+  }
+  btnEl._timerAmareloTopo = setTimeout(() => {
+    btnEl.classList.remove('clicado-amarelo-vibrar');
+    btnEl._timerAmareloTopo = null;
+  }, 1000);
+}
+
+function aoClicarAddComprasTopo(btnEl, event) {
+  if (event) event.stopPropagation();
+  animarCliqueBotaoTopoDespensa(btnEl);
+
+  const idsSelecionados = Array.from(itensSelecionadosExclusaoLote);
+  if (idsSelecionados.length === 0) {
+    mostrarNotificacaoToast('🛒 Marque a caixinha no topo e selecione os cards para adicionar às compras!');
+    return;
+  }
+
+  executarAdicionarCompraLongPress(idsSelecionados, true, event);
+}
+
+function aoClicarSalvarListaTopo(btnEl, event) {
+  if (event) event.stopPropagation();
+  animarCliqueBotaoTopoDespensa(btnEl);
+  setTimeout(() => {
+    abrirModalPresets(true);
+  }, 240);
+}
+
 function executarAdicionarCompraLongPress(idsAlvo, adicionar, event) {
   if (event) {
     event.stopPropagation();

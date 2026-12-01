@@ -74,7 +74,7 @@
   </style>
 
   <!-- CSS Moderno -->
-  <link rel="stylesheet" href="style.css?v=11.05">
+  <link rel="stylesheet" href="style.css?v=11.06">
 </head>
 <body>
 
@@ -295,9 +295,14 @@
     <main id="view-despensa" style="display: none;">
       <div class="despensa-barra-catalogo-topo">
         <span id="despensa-qtd-catalogo-limpo" class="despensa-catalogo-resumo-txt">📋 0 produtos em Montar Lista</span>
-        <button type="button" class="btn-despensa-gravar-lista-padrao" onclick="abrirModalPresets(true)" title="Salvar o catálogo atual de Montar Lista na nuvem (ex: Lista padrão) ou gerenciar suas listas salvas">
-          💾 Salvar Lista
-        </button>
+        <div class="despensa-botoes-topo-dir">
+          <button type="button" id="btn-despensa-add-compras" class="btn-despensa-topo-degrade" onclick="aoClicarAddComprasTopo(this, event)" title="Adicionar os cards selecionados à Lista de Compras">
+            🛒 Add compras
+          </button>
+          <button type="button" id="btn-despensa-salvar-lista" class="btn-despensa-topo-degrade" onclick="aoClicarSalvarListaTopo(this, event)" title="Salvar o catálogo atual de Montar Lista na nuvem (ex: Lista padrão) ou gerenciar suas listas salvas">
+            💾 Salvar Lista
+          </button>
+        </div>
       </div>
       <div id="despensa-grid-container" class="despensa-grid"></div>
     </main>
@@ -1307,7 +1312,7 @@
   <script src="logos_banco.js?v=10.13"></script>
   <script src="icones2d.js"></script>
   <script src="firebase-sync.js"></script>
-  <script src="app.js?v=11.05"></script>
+  <script src="app.js?v=11.06"></script>
 
 </body>
 </html>
