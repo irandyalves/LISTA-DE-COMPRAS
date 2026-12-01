@@ -13676,3 +13676,7 @@ body.tema-escuro .popover-slider-qtde {
   color: #FFFFFF !important;
   transform: scale(1.12);
 }
+
+/* Slider de fonte (botão A) precisa abrir por cima do modal de Compra Rápida (z-index 99998) */
+.popover-slider-fonte-header { z-index: 1000001 !important; }
+
